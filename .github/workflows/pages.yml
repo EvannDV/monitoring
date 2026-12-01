@@ -23,15 +23,27 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Vérifier que config.js est renseigné
+      - uses: actions/checkout@v5
+      - name: Vérifier que config.js est renseigné (et sans clé secrète)
         run: |
           if grep -q "VOTRE-PROJET" web/js/config.js; then
             echo "::error::web/js/config.js n'est pas configuré (URL / clé publique Supabase)."; exit 1
           fi
-          if grep -qiE "service_role|sb_secret_" web/js/config.js; then
-            echo "::error::Une clé secrète semble présente dans config.js — ne la publiez jamais !"; exit 1
-          fi
+          # Clés « secret » du nouveau format, ou JWT dont le rôle est service_role (décodé, pas un simple mot-clé).
+          python3 - <<'PY'
+          import base64, json, re, sys
+          s = open("web/js/config.js", encoding="utf-8").read()
+          if re.search(r"sb_secret_[A-Za-z0-9_-]{10,}", s):
+              print("::error::Une clé secrète (sb_secret_) est présente dans config.js — ne la publiez jamais !"); sys.exit(1)
+          for tok in re.findall(r"eyJ[\w-]+\.([\w-]+)\.[\w-]+", s):
+              try:
+                  role = json.loads(base64.urlsafe_b64decode(tok + "=" * (-len(tok) % 4))).get("role")
+              except Exception:
+                  continue
+              if role != "anon":
+                  print(f"::error::La clé de config.js a le rôle « {role} » : seule la clé publique « anon » est autorisée."); sys.exit(1)
+          print("config.js OK : clé publique uniquement.")
+          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
