@@ -1,4 +1,5 @@
-# Compile l'agent Windows (.exe autonome). Sur un tag "agent-v*", crée une Release.
+# Teste la logique de l'agent, puis compile l'exe Windows autonome (PresentMon intégré).
+# Sur un tag "agent-v*", publie une Release avec l'exe et son empreinte SHA-256.
 name: Compiler l'agent Windows
 
 on:
@@ -6,21 +7,47 @@ on:
     branches: [main]
     paths: ["agent/**", ".github/workflows/agent.yml"]
     tags: ["agent-v*"]
+  pull_request:
+    paths: ["agent/**"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+env:
+  PRESENTMON_VERSION: "2.6.0"
+  # Empreinte vérifiée du binaire officiel Intel (licence MIT). Le build échoue si elle ne correspond pas.
+  PRESENTMON_SHA256: "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af"
+
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Tests unitaires (FPS, goulot, throttling, réseau, bibliothèques, OpenRGB…)
+        run: dotnet test agent/Tests/PcMonitor.Tests.csproj -c Release
+
   build:
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Télécharger et vérifier PresentMon
+        shell: pwsh
+        run: |
+          $url = "https://github.com/GameTechDev/PresentMon/releases/download/v$env:PRESENTMON_VERSION/PresentMon-$env:PRESENTMON_VERSION-x64.exe"
+          New-Item -ItemType Directory -Force agent/Agent/tools | Out-Null
+          Invoke-WebRequest $url -OutFile agent/Agent/tools/PresentMon.exe
+          $h = (Get-FileHash agent/Agent/tools/PresentMon.exe -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:PRESENTMON_SHA256) { throw "Empreinte PresentMon inattendue : $h" }
       - name: Publier
-        run: dotnet publish agent/PcMonitorAgent.csproj -c Release -o out
+        run: dotnet publish agent/Agent/PcMonitorAgent.csproj -c Release -o out
       - name: Empreinte SHA-256
         shell: pwsh
         run: |

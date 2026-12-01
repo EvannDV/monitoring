@@ -1,51 +1,93 @@
 # PC Monitor
 
-Panneau web de supervision de tes PC Windows : températures, charge CPU/GPU, RAM, disques, réseau, ventilateurs, tensions, processus… Les mesures sont envoyées par un petit agent `.exe` installé en service Windows.
+Panneau de supervision « gaming » pour tes PC Windows : capteurs en temps réel, FPS et frametimes par jeu, réseau, entretien, alertes Discord, overlay en jeu et gestion de plusieurs machines. Un agent `.exe` envoie les mesures ; le panneau web (GitHub Pages) les affiche ; Supabase gère comptes, A2F et données.
 
 ```
- ┌──────────────────────┐   HTTPS sortant uniquement    ┌───────────────────────────┐
- │  PC Windows          │  ───────────────────────────▶ │  Supabase                 │
- │  PcMonitorAgent.exe  │   token 256 bits (haché)      │  Postgres + RLS + Auth    │
- │  (service, SYSTEM)   │                               │  A2F TOTP obligatoire     │
- └──────────────────────┘                               │  Edge Function (admin)    │
-                                                        └─────────────▲─────────────┘
-                                                                      │ HTTPS (JWT aal2)
-                                                        ┌─────────────┴─────────────┐
-                                                        │  Panneau web statique     │
-                                                        │  GitHub Pages             │
-                                                        └───────────────────────────┘
+ ┌──────────────────────────────┐  HTTPS sortant uniquement  ┌────────────────────────────┐
+ │ PC Windows                   │ ─────────────────────────▶ │ Supabase                   │
+ │ PcMonitorAgent.exe (service) │   token 256 bits (haché)   │ Postgres + RLS + A2F       │
+ │  ├ LibreHardwareMonitor      │                            │ pg_cron (hors ligne)       │
+ │  ├ PresentMon (FPS)          │                            │ pg_net ──▶ Discord         │
+ │  ├ ETW réseau, Wi-Fi, WMI    │                            │ Edge Function (comptes)    │
+ │  └ overlay (session user) ◀── named pipe local           └─────────────▲──────────────┘
+ └──────────────────────────────┘                                          │ HTTPS (JWT aal2)
+                                                            ┌──────────────┴──────────────┐
+                                                            │ Panneau web — GitHub Pages  │
+                                                            └─────────────────────────────┘
 ```
-
-**Pourquoi Supabase ?** GitHub Pages n'héberge que des fichiers statiques : il ne peut ni authentifier, ni stocker, ni vérifier quoi que ce soit. Supabase (offre gratuite suffisante) fournit l'authentification avec A2F, la base de données et les contrôles d'accès côté serveur. Le panneau sur GitHub Pages n'est qu'une interface : **toute la sécurité est appliquée côté serveur**.
 
 | Dossier | Contenu |
 |---|---|
-| `agent/` | Agent Windows en C# / .NET 8 (LibreHardwareMonitor), compilé en un seul `.exe` autonome |
-| `web/` | Panneau web (HTML/CSS/JS sans framework, aucun script tiers) publié sur GitHub Pages |
-| `supabase/migrations/` | Schéma SQL : tables, RLS, fonctions d'administration, réception des mesures |
-| `supabase/functions/admin-users/` | Edge Function de gestion des comptes (création, désactivation, réinitialisation A2F…) |
-| `.github/workflows/` | Déploiement automatique du panneau + compilation de l'agent |
+| `agent/Agent` | Agent Windows (.NET 8, un seul `.exe` autonome) : service + overlay |
+| `agent/Core` | Logique pure testable sous Linux : FPS / 1 % low, goulot, throttling, réseau, bibliothèques, OpenRGB |
+| `agent/Tests` | 27 tests unitaires |
+| `web/` | Panneau (HTML/CSS/JS en modules, aucun script ni police tiers) |
+| `supabase/migrations` | `0001_init.sql` puis `0002_gaming.sql` |
+| `supabase/functions/admin-users` | Gestion des comptes (clé service, côté serveur uniquement) |
 
 ---
 
-## Installation pas à pas
+## Fonctionnalités
 
-### 1. Créer le projet Supabase
+### 1. Matériel en temps réel
+- Températures CPU, GPU (+ hotspot, mémoire), SSD NVMe, carte mère, avec historique jusqu'à 7 jours.
+- Charge et fréquence par cœur, charge GPU, VRAM, RAM.
+- **Throttling** : CPU via le compteur Windows « % Performance Limit » (thermique ou puissance). GPU NVIDIA via NVML (raisons exactes). AMD et Intel par heuristique (chute de fréquence + température).
+- Consommation CPU et GPU, vitesse de tous les ventilateurs détectés.
+- **Goulot d'étranglement** : méthode « GPU Busy » de PresentMon. Le panneau indique si le jeu est limité par le CPU, par le GPU, équilibré, ou plafonné par un limiteur de FPS, avec un conseil.
 
-1. Crée un compte sur [supabase.com](https://supabase.com), puis un projet (région Europe conseillée). Choisis un mot de passe de base de données fort.
-2. **SQL Editor** → *New query* → colle tout le contenu de `supabase/migrations/0001_init.sql` → *Run*.
-3. **Authentication → Sign In / Providers** :
-   - **désactive** *Allow new users to sign up* (indispensable : seul un admin crée les comptes) ;
-   - Email : laisse activé.
-4. **Authentication → Multi-Factor** : vérifie que **TOTP** est activé (c'est le cas par défaut).
-5. **Authentication → Attack Protection / Password** : longueur minimale **12**, exige minuscules + majuscules + chiffres + symboles. Active la protection contre les mots de passe divulgués si ton offre le permet.
+### 2. Performances en jeu
+- FPS moyen, **1 % low** et **0,1 % low** (99e et 99,9e percentiles des frametimes), nombre de saccades.
+- Frametime image par image en direct (pics de saccade en rouge), et pire frametime par seconde sur toute la session.
+- Détection automatique du jeu (exécutable dans une bibliothèque Steam, Epic, GOG, Battle.net, EA, Ubisoft…, ou jeu plein écran inconnu). Résumé de fin de session : durée, FPS, températures max, throttling, ping, pilote, applications gourmandes en arrière-plan.
+- **Avant / après** : ajoute une note à une session (« OC +100 MHz », « DLSS Qualité ») ; le panneau compare automatiquement par note, sinon par version du pilote.
+
+### 3. Réseau
+- Ping, gigue et perte vers la box, vers une cible fixe et **vers le serveur du jeu** (détecté via ETW pendant la partie).
+- **Diagnostic** : Wi-Fi en cause, réseau local, fournisseur d'accès ou serveur du jeu, avec conseils (2,4 GHz → 5/6 GHz, câble…).
+- Wi-Fi : signal, débit du lien, norme, bande, canal. Ethernet : vitesse du lien. Débit réel en direct et test de débit à la demande.
+- Débit **par processus** : qui consomme la connexion (Steam, OneDrive…), avec alerte si ça arrive en pleine partie.
+
+### 4. Optimisation et entretien
+- Pilotes GPU, chipset, audio et réseau avec leur date : badge « ancien » au-delà de 9 mois, « plus récent sur PC X » si une autre machine a une version plus récente, et lien vers la page officielle.
+- **Mode jeu** automatique : plan « Performances élevées », suspension des applis listées (reprises en fin de partie), fermeture optionnelle d'applis.
+- Espace disque par bibliothèque et par disque, suggestions de gros jeux non lancés depuis 90 jours.
+- **Rappel de dépoussiérage** : comparaison de la température à charge égale (tranches de charge ≥ 50 %) entre une période de référence et les 7 derniers jours, plus un bouton « J'ai dépoussiéré » qui remet la référence à zéro.
+
+### 5. Visualisation et fun
+- **Overlay en jeu** : fenêtre transparente au premier plan (FPS, lows, mini-graphe de frametime, températures, VRAM, ping, goulot). Raccourci Ctrl+Maj+F10. Rien n'est injecté dans le jeu, donc pas de risque avec les anti-triches.
+- Panneau adapté au mobile pour suivre le PC depuis un téléphone ou un second écran.
+- Statistiques du joueur : temps de jeu par semaine et par titre, records (meilleurs FPS, partie la plus fluide, marathon).
+- Benchmarks intégrés (CPU mono et multi, mémoire, disque, débit Internet) et classement entre tes machines.
+- **RGB** selon la température, via le serveur SDK d'OpenRGB (dégradé configurable).
+- **Alertes Discord** (webhook) : température critique, plantage (écran bleu, arrêt brutal, crash du pilote GPU), PC injoignable, téléchargement Steam terminé, connexion dégradée, throttling, disque plein…
+
+### 6. Multi-PC
+- Vue d'ensemble : qui joue à quoi (avec jaquette et FPS), quel PC chauffe, qui est à jour.
+- **Déploiement groupé** : une politique (mode jeu, RGB, seuils, cibles de ping) et des actions (benchmark, mode jeu, rescan, installation Steam) envoyées à une sélection de machines.
+- Classements : benchmarks, FPS sur les jeux en commun, chaleur, temps de jeu, versions des pilotes.
+
+### Choix volontaires
+- **Pas de déploiement de pilotes à distance.** Installer un pilote sans contrôle sur plusieurs PC est un risque de sécurité et de stabilité.
+- **L'installation Steam à distance** ouvre la fenêtre de confirmation de Steam sur le PC. Quelqu'un doit cliquer.
+- **Comparaison avec d'autres configurations** : uniquement entre tes machines. Une base publique demanderait de partager tes données hors de ton projet.
+- **« Nouvelle version de pilote disponible »** : NVIDIA, AMD et Intel ne proposent pas d'API publique fiable. Le panneau signale donc l'âge du pilote et les versions plus récentes présentes sur ton parc.
+
+---
+
+## Installation
+
+### 1. Supabase
+1. Crée un projet sur [supabase.com](https://supabase.com) (région Europe conseillée).
+2. **SQL Editor** : exécute `supabase/migrations/0001_init.sql`, puis `0002_gaming.sql`.
+   La migration 0002 active `pg_cron` (détection des PC injoignables) et `pg_net` (Discord). Si un message indique qu'ils sont indisponibles, active-les dans **Database → Extensions**, puis relance 0002 (elle peut être rejouée sans risque).
+3. **Authentication → Sign In / Providers** : **désactive** *Allow new users to sign up*.
+4. **Authentication → Multi-Factor** : TOTP activé (c'est le défaut).
+5. **Authentication → mots de passe** : 12 caractères minimum, tous les types de caractères exigés.
 6. **Authentication → URL Configuration** : *Site URL* = `https://<ton-user>.github.io/<ton-repo>/`.
-7. **Project Settings → API Keys** : note l'**URL du projet** et la **clé publique** (`anon` ou `sb_publishable_…`).
-   ⚠️ Ne copie **jamais** la clé `service_role` / `sb_secret_…` ailleurs que dans Supabase.
+7. **Project Settings → API Keys** : note l'URL et la **clé publique** (`anon` ou `sb_publishable_…`). Ne copie jamais la clé secrète ailleurs que dans Supabase.
 
-### 2. Déployer l'Edge Function de gestion des utilisateurs
-
-Avec la [CLI Supabase](https://supabase.com/docs/guides/cli) :
+### 2. Fonction de gestion des comptes
 
 ```bash
 supabase login
@@ -63,115 +105,94 @@ supabase secrets set ALLOWED_ORIGIN=https://<ton-user>.github.io
 supabase functions deploy admin-users
 ```
 
-`ALLOWED_ORIGIN` est l'**origine seule** (sans chemin, sans `/` final). Seul le panneau pourra appeler la fonction.
+Si la fonction répond 401 alors que tu es connecté, redéploie avec `--no-verify-jwt` : elle revérifie elle-même le jeton, le rôle admin et l'A2F.
 
-> Si la fonction répond 401 alors que tu es bien connecté (nouvelles clés JWT asymétriques), redéploie avec `--no-verify-jwt` : la fonction vérifie elle-même le jeton et le rôle admin + A2F en base.
+### 3. Premier administrateur
+Dans **Authentication → Users → Add user**, crée ton compte avec *Auto Confirm User*. Puis, dans le SQL Editor :
 
-### 3. Créer le premier administrateur
+```sql
+update public.profiles set role = 'admin' where email = 'ton@email.fr';
+```
 
-1. **Authentication → Users → Add user → Create new user** : ton e-mail, un mot de passe fort, coche *Auto Confirm User*.
-2. **SQL Editor** :
-   ```sql
-   update public.profiles set role = 'admin' where email = 'ton@email.fr';
-   ```
+### 4. Panneau sur GitHub Pages
+1. Renseigne `web/js/config.js` (URL + clé publique).
+2. Pousse le dépôt sur GitHub, puis **Settings → Pages → Source : GitHub Actions**.
+3. À la première connexion, configure l'A2F (QR code).
 
-Les autres comptes se créent ensuite depuis le panneau.
+### 5. Agent sur chaque PC
+1. Panneau : **Utilisateurs & agents → Agents → Générer un token**.
+2. Récupère `PcMonitorAgent.exe` dans l'onglet **Actions** (artefact) ou dans une **Release** (tag `agent-v2.0.0`). PresentMon y est intégré et son empreinte est vérifiée au build.
+3. Double-clique sur l'exe (UAC) : l'assistant demande l'URL, la clé, le token, puis si tu **autorises les actions à distance** (benchmark, mode jeu, installation Steam). Il installe le service et l'overlay.
 
-### 4. Publier le panneau sur GitHub Pages
-
-1. Renseigne `web/js/config.js` avec l'URL et la clé **publique** du projet.
-2. Crée un dépôt GitHub et pousse ce projet sur `main`.
-3. **Settings → Pages → Build and deployment → Source : GitHub Actions**.
-4. Le workflow *Déployer le panneau* publie `web/` à chaque modification. Il refuse de publier si `config.js` n'est pas rempli ou contient une clé secrète.
-
-À la première connexion, le panneau impose la configuration de l'A2F (QR code à scanner avec Google Authenticator, Microsoft Authenticator, Aegis, Bitwarden…).
-
-### 5. Installer l'agent sur un PC
-
-1. Dans le panneau : **Administration → Agents → Ajouter une machine**. Un token `pcm_…` s'affiche **une seule fois** : copie-le.
-2. Récupère `PcMonitorAgent.exe` :
-   - onglet **Actions** du dépôt → workflow *Compiler l'agent Windows* → artefact `PcMonitorAgent` ;
-   - ou crée un tag `agent-v1.0.0` pour obtenir une **Release** avec l'exe et son empreinte SHA-256.
-3. Double-clique sur l'exe (il demande les droits administrateur). L'assistant demande l'URL, la clé publique et le token, puis installe et démarre le service **PC Monitor Agent**.
-
-En ligne de commande (PowerShell administrateur) :
+En ligne de commande :
 
 ```powershell
-.\PcMonitorAgent.exe setup --url https://xxxx.supabase.co --key <clé publique> --token pcm_...
+.\PcMonitorAgent.exe setup --url https://xxxx.supabase.co --key <clé publique> --token pcm_... --allow-remote
 ```
 
 ```powershell
 .\PcMonitorAgent.exe install
 ```
 
-Autres commandes : `test` (affiche une mesure sans l'envoyer), `run` (mode console pour déboguer), `status`, `uninstall`. Options de `setup` : `--interval 5` (secondes, 2 à 300) et `--no-processes` (n'envoie pas la liste des processus).
+Autres commandes : `test`, `run`, `status`, `uninstall`.
 
-> **Températures CPU absentes ?** LibreHardwareMonitor passe par le pilote [PawnIO](https://pawnio.eu) pour lire certains capteurs. Installe-le puis redémarre le service (`sc stop PcMonitorAgent` puis `sc start PcMonitorAgent`).
->
-> **Avertissement SmartScreen :** l'exe n'est pas signé numériquement. Vérifie son empreinte SHA-256 avec celle publiée dans la Release.
-
----
-
-## Gestion des utilisateurs
-
-Dans **Administration → Utilisateurs** :
-
-- **Créer** un compte (Lecteur ou Admin). Un mot de passe provisoire de 20 caractères s'affiche une fois. À sa première connexion, l'utilisateur configure son A2F puis choisit son propre mot de passe.
-- **Rôle** : un *Admin* voit toutes les machines et administre. Un *Lecteur* ne voit que les machines qui lui sont attribuées (bouton *machine(s)…*).
-- **Réinit. mot de passe** : nouveau mot de passe provisoire.
-- **Réinit. A2F** : téléphone perdu. L'utilisateur reconfigurera l'A2F à sa prochaine connexion.
-- **Désactiver** : accès coupé immédiatement (bannissement Auth + blocage par la RLS).
-- **Supprimer** : confirmation en retapant l'e-mail.
-- Un admin ne peut ni se désactiver, ni se supprimer, ni se rétrograder lui-même.
-
-**Agents** : renommer, régénérer le token (l'ancien cesse aussitôt de fonctionner), révoquer, supprimer.
-**Journal d'audit** : chaque action d'administration est horodatée avec son auteur.
+**Options :**
+- **RGB** : installe [OpenRGB](https://openrgb.org), active *SDK Server → Start Server*, puis active le RGB dans l'onglet Réglages de la machine.
+- **Températures CPU absentes** : installe le pilote [PawnIO](https://pawnio.eu) utilisé par LibreHardwareMonitor, puis redémarre le service.
+- **Discord** : panneau → *Utilisateurs & agents → Discord* → colle l'URL du webhook → *Envoyer un test*.
 
 ---
 
-## Sécurité : ce qui est en place
+## Sécurité
 
 | Menace | Protection |
 |---|---|
-| Inscription d'un inconnu | Inscriptions désactivées, comptes créés uniquement par un admin |
-| Mot de passe volé | **A2F TOTP obligatoire**. Toutes les règles d'accès (RLS) exigent une session `aal2` : sans second facteur, la base ne renvoie **rien**, même via l'API directe |
-| Élévation de privilèges | Aucune écriture directe sur les tables. Les écritures passent par des fonctions qui revérifient en base « admin + A2F + compte actif ». Le droit `EXECUTE` est retiré par défaut |
-| Lecteur curieux | RLS : un lecteur ne voit que ses machines, pas les autres comptes ni l'audit |
-| Vol du token d'un agent | Token aléatoire de 256 bits, stocké uniquement **haché (SHA-256)** dans une table illisible via l'API. Révocable et régénérable. Sur le PC, il est **chiffré par DPAPI** dans un dossier réservé à SYSTEM et aux Administrateurs |
-| Agent compromis / faux agent | Il ne peut qu'**envoyer** des mesures pour sa propre machine : taille limitée (128 Ko), débit limité, valeurs filtrées, horodatage fait par le serveur |
-| Attaque sur le PC via l'agent | Aucun port ouvert, aucune commande reçue : connexions **sortantes HTTPS uniquement**. Binaire installé dans `Program Files` (non modifiable sans droits admin) |
-| XSS (ex. nom de processus piégé) | Aucune insertion HTML : tout est inséré en texte. CSP stricte : aucun script inline ni tiers, connexions limitées à `*.supabase.co`. Bibliothèque Supabase hébergée dans le dépôt (pas de CDN) |
-| Clickjacking | Le panneau refuse de s'afficher dans une iframe |
-| Session oubliée | Session en `sessionStorage` (fermer l'onglet déconnecte). Déconnexion après 15 min d'inactivité |
-| Abus de la fonction d'admin | CORS limité à l'origine du panneau. Contrôle admin + A2F fait en base. Clé `service_role` uniquement côté Supabase |
-| Brute force | Limites de débit natives de Supabase Auth sur la connexion et la vérification A2F |
-| Traçabilité | Journal d'audit des actions d'administration, et journaux Auth dans le tableau de bord Supabase |
+| Inscription d'un inconnu | Inscriptions fermées : seul un admin crée les comptes |
+| Mot de passe volé | **A2F TOTP obligatoire** : toutes les règles d'accès exigent une session `aal2`. Sans second facteur, la base ne renvoie rien, même en l'interrogeant directement |
+| Élévation de privilèges | Aucune écriture directe : les fonctions revérifient « admin + A2F + compte actif ». Droit `EXECUTE` retiré par défaut |
+| Lecteur curieux | Il ne voit que ses machines, ni les comptes, ni l'audit, ni les commandes |
+| **Prise de contrôle des PC via le panneau** | Les commandes forment une **liste fermée** (benchmark, test de débit, mode jeu, rescan, installation Steam par AppID numérique). Aucune exécution arbitraire n'existe, même pour un admin. Le PC doit aussi avoir accepté les actions à distance localement (refusé par défaut) |
+| Mode jeu détourné | Noms de processus validés côté serveur et côté agent. Les processus système, anti-triches, Steam et l'agent lui-même ne peuvent jamais être suspendus ni fermés |
+| Vol du token d'un agent | 256 bits, stocké **haché** dans une table illisible ; révocable et régénérable. Sur le PC : chiffré par DPAPI dans un dossier réservé à SYSTEM et aux Administrateurs |
+| Faux agent | Il ne peut écrire que pour sa propre machine : tailles plafonnées, débit limité, valeurs filtrées, horodatage fait par le serveur, types d'événements en liste fermée |
+| Attaque réseau sur le PC | Aucun port ouvert : HTTPS sortant uniquement. Le canal local de l'overlay est en sortie seule |
+| Fuite du webhook Discord | Stocké côté serveur, jamais renvoyé au navigateur (seulement ses 6 derniers caractères) ; seules les URL `discord.com/api/webhooks/…` sont acceptées |
+| XSS (nom de processus ou de jeu piégé) | Aucune insertion HTML (vérifié avec un nom de processus piégé). CSP stricte, scripts et polices hébergés dans le dépôt |
+| Clickjacking / session oubliée | Refus d'affichage dans une iframe. Session en `sessionStorage`, déconnexion après 15 min d'inactivité |
+| Traçabilité | Journal d'audit des actions d'administration, des politiques et des commandes |
 
-Le schéma a été testé sur PostgreSQL 16 (sans A2F rien n'est visible, isolation des lecteurs, anon limité à l'envoi, révocation, limitation de débit, filtrage des valeurs).
+Le schéma a été testé sur PostgreSQL 16 :
+- sans A2F, rien n'est visible ;
+- un lecteur n'a accès qu'à ses machines ;
+- une commande hors liste est refusée, même pour un admin ;
+- une URL de webhook autre que Discord est refusée ;
+- les réglages ne sont pas lisibles via l'API ;
+- les politiques hostiles sont nettoyées ;
+- le PC est marqué hors ligne et Discord est déclenché.
 
 ### Limites à connaître
-
-- **GitHub Pages ne permet pas d'en-têtes HTTP personnalisés** : la CSP passe par une balise `<meta>`, et l'anti-iframe par JavaScript. Pour aller plus loin, sers `web/` derrière Cloudflare Pages ou Netlify avec de vrais en-têtes.
-- Avec un compte GitHub gratuit, **le dépôt doit être public** pour utiliser Pages. Ce n'est pas un problème : il ne contient aucun secret (l'URL et la clé publique Supabase sont publiques par conception).
-- L'agent tourne en **SYSTEM** : c'est nécessaire pour lire les capteurs. Il ne fait qu'envoyer des données, mais garde-le à jour.
-- Le panneau voit les **noms des processus**. Utilise `--no-processes` si tu ne veux pas les envoyer.
-- L'**exe n'est pas signé**. Un certificat de signature de code supprimerait l'avertissement SmartScreen.
-- L'historique est conservé **7 jours**. Une machine qui envoie toutes les 5 s occupe environ 15 à 20 Mo, ce qui tient largement dans les 500 Mo de l'offre gratuite.
+- **Non testé sur un vrai PC Windows** dans ce dépôt. Le code compile sans avertissement (cross-compilation) et la logique est couverte par des tests, mais l'appel aux capteurs, à PresentMon, à ETW, au Wi-Fi et à WMI n'a pas pu être exécuté ici. Lance d'abord `PcMonitorAgent.exe test`, puis `run` pour voir le journal.
+- L'**overlay** fonctionne en plein écran fenêtré / sans bordure (mode par défaut de la plupart des jeux récents), pas en plein écran exclusif.
+- Wi-Fi : sous Windows 11 24H2, le nom du réseau (SSID) peut être masqué si l'accès à la localisation est désactivé.
+- L'exe pèse environ 75 Mo (runtime .NET, WinForms et ETW intégrés) et **n'est pas signé** : SmartScreen affichera un avertissement. Vérifie l'empreinte SHA-256 de la Release.
+- GitHub Pages ne permet pas d'en-têtes HTTP personnalisés : la CSP passe par une balise `<meta>`.
+- Le suivi réseau par processus (ETW) coûte un peu de CPU lors des très gros téléchargements.
+- Quota gratuit Supabase : l'historique fin est gardé 7 jours (environ 30 à 40 Mo par PC), les agrégats thermiques 13 mois.
 
 ---
 
 ## Développement
 
-Compiler l'agent (Windows ou Linux avec le SDK .NET 8) :
-
 ```bash
-dotnet publish agent/PcMonitorAgent.csproj -c Release -o out
+dotnet test agent/Tests/PcMonitor.Tests.csproj
 ```
 
-Tester le panneau en local :
+```bash
+dotnet publish agent/Agent/PcMonitorAgent.csproj -c Release -o out
+```
 
 ```bash
 python3 -m http.server -d web 8080
 ```
 
-Pour le test local, ajoute `http://localhost:8080` dans *Authentication → URL Configuration → Redirect URLs*. Utilise aussi une variable `ALLOWED_ORIGIN` adaptée si tu testes l'Edge Function.
+Pour servir le panneau en local, ajoute `http://localhost:8080` dans les *Redirect URLs* de Supabase.
