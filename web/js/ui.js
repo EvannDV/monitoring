@@ -22,6 +22,8 @@ export function h(tag, props, ...children) {
   append(e, children);
   return e;
 }
+/** Remplace le contenu en ignorant null/false (contrairement à Element.replaceChildren). */
+export function fill(e, ...children) { e.replaceChildren(); append(e, children); return e; }
 /** Ajoute des enfants en ignorant null/false (contrairement à Element.append). */
 export function put(e, ...children) { append(e, children); return e; }
 function append(e, children) {

@@ -6,7 +6,7 @@ const KIND = {
   temp_critical: ["flame", "Température"], network_degraded: ["wifi", "Réseau"], crash: ["alert", "Plantage"],
   download_complete: ["download", "Téléchargement"], offline: ["x", "Hors ligne"], back_online: ["check", "En ligne"],
   throttling: ["flame", "Throttling"], bandwidth_hog: ["download", "Bande passante"], dust: ["fan", "Entretien"],
-  disk_space: ["disk", "Disque"], game_mode: ["rocket", "Mode jeu"], test: ["discord", "Test"],
+  disk_space: ["disk", "Disque"], game_mode: ["rocket", "Mode jeu"], test: ["discord", "Test"], driver_update: ["download", "Pilote"],
 };
 
 export async function render(ctx) {
@@ -26,7 +26,7 @@ export async function render(ctx) {
   async function load() {
     const agents = await q(sb.from("agents").select("id,name"));
     const names = new Map(agents.map((a) => [a.id, a.name]));
-    let query = sb.from("alerts").select("*").order("ts", { ascending: false }).limit(200);
+    let query = sb.from("alerts").select("*").not("kind", "in", "(lfg,recap)").order("ts", { ascending: false }).limit(200);
     if (filter === "important") query = query.neq("severity", "info");
     current = await q(query);
     list.replaceChildren(...(current.length ? current.map((a) => {

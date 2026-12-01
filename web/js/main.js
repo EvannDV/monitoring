@@ -189,12 +189,20 @@ function makeCtx(root) {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROUTES = [
-  { re: /^#\/?$/, nav: "overview", load: () => import("./pages/overview.js") },
-  { re: /^#\/m\/([^/]+)(?:\/(\w+))?$/, nav: "overview", load: () => import("./pages/machine.js"), check: (m) => UUID.test(m[1]) },
+  { re: /^#\/?$/, nav: "hq", load: () => import("./pages/hq.js") },
+  { re: /^#\/chat$/, nav: "chat", load: () => import("./pages/chat.js") },
+  { re: /^#\/u\/([^/]+)$/, nav: "hq", load: () => import("./pages/profile.js"), check: (m) => UUID.test(m[1]) },
+  { re: /^#\/me$/, nav: "me", load: () => import("./pages/me.js") },
+  { re: /^#\/machines$/, nav: "machines", load: () => import("./pages/overview.js") },
+  { re: /^#\/m\/([^/]+)(?:\/(\w+))?$/, nav: "machines", load: () => import("./pages/machine.js"), check: (m) => UUID.test(m[1]) },
   { re: /^#\/games$/, nav: "games", load: () => import("./pages/games.js") },
   { re: /^#\/session\/(\d+)$/, nav: "games", load: () => import("./pages/session.js") },
   { re: /^#\/ranking$/, nav: "ranking", load: () => import("./pages/ranking.js") },
+  { re: /^#\/challenge\/(\d+)$/, nav: "ranking", load: () => import("./pages/challenge.js") },
+  { re: /^#\/wrapped(?:\/(\d{4}))?$/, nav: "chat", load: () => import("./pages/wrapped.js") },
+  { re: /^#\/compare(?:\/([^/]+)\/([^/]+))?$/, nav: "ranking", load: () => import("./pages/compare.js"), check: (m) => !m[1] || (UUID.test(m[1]) && UUID.test(m[2])) },
   { re: /^#\/alerts$/, nav: "alerts", load: () => import("./pages/alerts.js") },
+  { re: /^#\/support$/, nav: "support", load: () => import("./pages/support.js"), admin: true },
   { re: /^#\/fleet$/, nav: "fleet", load: () => import("./pages/fleet.js"), admin: true },
   { re: /^#\/admin$/, nav: "admin", load: () => import("./pages/admin.js"), admin: true },
 ];

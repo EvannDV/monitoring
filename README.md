@@ -1,6 +1,6 @@
 # PC Monitor
 
-Panneau de supervision « gaming » pour tes PC Windows : capteurs en temps réel, FPS et frametimes par jeu, réseau, entretien, alertes Discord, overlay en jeu et gestion de plusieurs machines. Un agent `.exe` envoie les mesures ; le panneau web (GitHub Pages) les affiche ; Supabase gère comptes, A2F et données.
+Le QG de ta bande de potes : chacun relie son PC, et tout le monde voit qui joue à quoi, qui est chaud pour une game, qui a le PC le plus chaud ou le meilleur FPS, avec badges, classements, défis et récap du dimanche. Pour chaque PC : capteurs en temps réel, FPS et frametimes, réseau, entretien, Boost en un clic et mises à jour de pilotes, le tout depuis le site. Un agent `.exe` envoie les mesures ; le panneau web (GitHub Pages) les affiche ; Supabase gère comptes, A2F et données.
 
 ```
  ┌──────────────────────────────┐  HTTPS sortant uniquement  ┌────────────────────────────┐
@@ -22,12 +22,53 @@ Panneau de supervision « gaming » pour tes PC Windows : capteurs en temps rée
 | `agent/Core` | Logique pure testable sous Linux : FPS / 1 % low, goulot, throttling, réseau, bibliothèques, OpenRGB |
 | `agent/Tests` | 27 tests unitaires |
 | `web/` | Panneau (HTML/CSS/JS en modules, aucun script ni police tiers) |
-| `supabase/migrations` | `0001_init.sql` puis `0002_gaming.sql` |
+| `supabase/migrations` | `0001_init.sql`, `0002_gaming.sql`, puis `0003_social.sql` |
 | `supabase/functions/admin-users` | Gestion des comptes (clé service, côté serveur uniquement) |
 
 ---
 
-## Fonctionnalités
+## Le QG entre potes
+
+- **Statut en direct** de chaque pote, comme sur Discord mais avec les vraies infos de la machine : en jeu (jeu, FPS, durée), en ligne, AFK (10 min sans clavier ni souris, détecté par l'overlay), PC éteint.
+- **« Qui est chaud pour une game ? »** : un bouton qui notifie tout le monde (sur le site, en bulle sur leur PC et sur Discord). Chacun répond *prêt*, *dans 10 min* ou *pas ce soir*.
+- **Jeux en commun** : les bibliothèques Steam, Epic, GOG… sont comparées automatiquement (« vous êtes 4 à l'avoir, 3 sont en ligne »). Chacun peut désactiver le partage de sa bibliothèque.
+- **Classements** :
+  - temps de jeu, PC le plus chaud, plus long uptime, benchmark ;
+  - FPS sur un même jeu, à réglages égaux grâce aux notes de session (« 1440p Ultra ») ;
+  - records : plus longue session, le plus de jeux en un jour, meilleurs FPS, pire ping.
+- **Titres de la semaine**, décernés chaque dimanche : 🌋 Le Volcan, 🔋 L'Increvable, 🧟 No-life, 🏖️ Le Touriste, 🐌 L'Escargot, 🚀 La Fusée, 📺 Le Zappeur.
+- **Défis benchmark** : quelqu'un fixe une heure, chacun inscrit *son* PC, le test démarre partout en même temps et les résultats tombent en direct.
+- **15 badges** débloqués automatiquement : 🦉 Noctambule, 🐓 Lève-tôt, 🚒 Pompier, 💍 Fidèle, 📚 Collectionneur, 🐧 Pingu, 🏃 Marathonien, 💯 Centurion, 🎲 Polyvalent, 🧈 Beurre fondu, 🧊 Glaçon, ⚡ Overclockeur, 🔋 Increvable, ⏱️ Chrono, 🚀 Turbo.
+- **Profil** par pote : badges, titres, config, stats, jeux favoris, dernières parties.
+- **Chat de groupe**. Le **récap du dimanche** y est publié automatiquement (et envoyé sur Discord) : qui a le plus joué, jeu du groupe, meilleur FPS, pire ping, plus longue session…
+- **Wrapped annuel** : diaporama façon Spotify (heures de jeu, joueur et jeu de l'année, records, mois le plus chargé).
+- **Entraide** :
+  - diagnostic de lag visible par tous (connexion, températures ou PC saturé) ;
+  - **comparateur de configs** qui explique les écarts de FPS (RAM en single channel, XMP désactivé, pilote ancien, bridage, CPU, applis gourmandes…) ;
+  - page **Support IT** pour l'admin, qui liste les problèmes du parc par gravité.
+- **Boost** (sur le QG et la page de la machine) :
+  - plan d'alimentation hautes performances ;
+  - vidage du cache mémoire (liste de mémoire « en veille ») ;
+  - priorité au jeu en cours ;
+  - mise en pause d'OneDrive, Dropbox, Teams, Creative Cloud…
+  
+  Tout est restauré à la fin de la partie, au plus tard après 4 h.
+- **Mise à jour des pilotes depuis le site** par le propriétaire du PC (ou l'admin), uniquement via **Windows Update**. Voir les limites plus bas.
+
+### Qui voit quoi ?
+
+| | Les potes | Le propriétaire du PC | L'admin |
+|---|---|---|---|
+| Statut, jeu, FPS, températures, ping, config, badges, classements | ✅ | ✅ | ✅ |
+| Processus, IP, capteurs détaillés, réseau par appli, historique complet | ❌ | ✅ | ✅ |
+| Boost, pilotes, politique (mode jeu, RGB…), benchmark | ❌ | ✅ | ✅ |
+| Inscrire un PC à un défi | ❌ (seulement le sien) | ✅ | — |
+
+La vue des potes passe exclusivement par des fonctions serveur qui listent les champs un par un : un processus ou une IP ne peut pas y fuiter par accident.
+
+---
+
+## Fonctionnalités par PC
 
 ### 1. Matériel en temps réel
 - Températures CPU, GPU (+ hotspot, mémoire), SSD NVMe, carte mère, avec historique jusqu'à 7 jours.
@@ -68,7 +109,10 @@ Panneau de supervision « gaming » pour tes PC Windows : capteurs en temps rée
 - Classements : benchmarks, FPS sur les jeux en commun, chaleur, temps de jeu, versions des pilotes.
 
 ### Choix volontaires
-- **Pas de déploiement de pilotes à distance.** Installer un pilote sans contrôle sur plusieurs PC est un risque de sécurité et de stabilité.
+- **Pilotes : Windows Update uniquement, PC par PC.** Seuls les pilotes signés que Microsoft propose pour ce PC précis, et que l'agent a lui-même signalés, peuvent être installés (le serveur le vérifie). Il n'y a pas d'installation groupée ni d'exécutable téléchargé ailleurs, et aucun redémarrage n'est forcé.
+  - Le CPU et la RAM n'ont pas de « pilote » au sens propre : il s'agit du chipset (proposé par Windows Update) et du BIOS.
+  - Le BIOS n'est **jamais** mis à jour à distance : une coupure pendant le flash peut rendre le PC inutilisable.
+  - Pour la toute dernière version GPU dès sa sortie, NVIDIA App ou AMD Adrenalin restent plus rapides que Windows Update.
 - **L'installation Steam à distance** ouvre la fenêtre de confirmation de Steam sur le PC. Quelqu'un doit cliquer.
 - **Comparaison avec d'autres configurations** : uniquement entre tes machines. Une base publique demanderait de partager tes données hors de ton projet.
 - **« Nouvelle version de pilote disponible »** : NVIDIA, AMD et Intel ne proposent pas d'API publique fiable. Le panneau signale donc l'âge du pilote et les versions plus récentes présentes sur ton parc.
@@ -79,7 +123,7 @@ Panneau de supervision « gaming » pour tes PC Windows : capteurs en temps rée
 
 ### 1. Supabase
 1. Crée un projet sur [supabase.com](https://supabase.com) (région Europe conseillée).
-2. **SQL Editor** : exécute `supabase/migrations/0001_init.sql`, puis `0002_gaming.sql`.
+2. **SQL Editor** : exécute `supabase/migrations/0001_init.sql`, puis `0002_gaming.sql`, puis `0003_social.sql`. (Pour rejouer plus tard : 0002 puis 0003, jamais 0001.)
    La migration 0002 active `pg_cron` (détection des PC injoignables) et `pg_net` (Discord). Si un message indique qu'ils sont indisponibles, active-les dans **Database → Extensions**, puis relance 0002 (elle peut être rejouée sans risque).
 3. **Authentication → Sign In / Providers** : **désactive** *Allow new users to sign up*.
 4. **Authentication → Multi-Factor** : TOTP activé (c'est le défaut).
@@ -120,14 +164,18 @@ update public.profiles set role = 'admin' where email = 'ton@email.fr';
 3. À la première connexion, configure l'A2F (QR code).
 
 ### 5. Agent sur chaque PC
-1. Panneau : **Utilisateurs & agents → Agents → Générer un token**.
+1. Chaque pote va dans **Mon profil → Mes PC → Ajouter ce PC** (3 PC maximum). Le PC lui appartient et un token s'affiche une fois. L'admin peut aussi créer un agent et choisir son propriétaire.
 2. Récupère `PcMonitorAgent.exe` dans l'onglet **Actions** (artefact) ou dans une **Release** (tag `agent-v2.0.0`). PresentMon y est intégré et son empreinte est vérifiée au build.
-3. Double-clique sur l'exe (UAC) : l'assistant demande l'URL, la clé, le token, puis si tu **autorises les actions à distance** (benchmark, mode jeu, installation Steam). Il installe le service et l'overlay.
+3. Double-clique sur l'exe (UAC). L'assistant demande l'URL, la clé et le token, puis pose deux questions :
+   - autoriser les **actions à distance** (Boost, benchmark, mode jeu, installation Steam) ?
+   - autoriser les **mises à jour de pilotes** depuis le site ?
+   
+   Il installe ensuite le service et l'overlay, qui est aussi l'icône de notifications dans la barre des tâches.
 
 En ligne de commande :
 
 ```powershell
-.\PcMonitorAgent.exe setup --url https://xxxx.supabase.co --key <clé publique> --token pcm_... --allow-remote
+.\PcMonitorAgent.exe setup --url https://xxxx.supabase.co --key <clé publique> --token pcm_... --allow-remote --allow-drivers
 ```
 
 ```powershell
@@ -151,7 +199,9 @@ Autres commandes : `test`, `run`, `status`, `uninstall`.
 | Mot de passe volé | **A2F TOTP obligatoire** : toutes les règles d'accès exigent une session `aal2`. Sans second facteur, la base ne renvoie rien, même en l'interrogeant directement |
 | Élévation de privilèges | Aucune écriture directe : les fonctions revérifient « admin + A2F + compte actif ». Droit `EXECUTE` retiré par défaut |
 | Lecteur curieux | Il ne voit que ses machines, ni les comptes, ni l'audit, ni les commandes |
-| **Prise de contrôle des PC via le panneau** | Les commandes forment une **liste fermée** (benchmark, test de débit, mode jeu, rescan, installation Steam par AppID numérique). Aucune exécution arbitraire n'existe, même pour un admin. Le PC doit aussi avoir accepté les actions à distance localement (refusé par défaut) |
+| **Prise de contrôle des PC via le panneau** | Les commandes forment une **liste fermée** : Boost, benchmark, test de débit, mode jeu, rescan, installation Steam par AppID numérique, recherche et installation de pilotes Windows Update. Aucune exécution arbitraire n'existe, même pour un admin. Seuls le propriétaire du PC et l'admin peuvent les envoyer, et le PC doit les avoir acceptées localement (refusé par défaut, avec une option séparée pour les pilotes) |
+| Pote malveillant | Il ne peut ni booster, ni mettre à jour, ni inscrire à un défi le PC d'un autre. Il ne voit ni ses processus ni son IP. Le chat est limité en débit et affiché en texte brut |
+| Pilote piégé | Seules les mises à jour présentes dans la liste Windows Update **de ce PC** (identifiants vérifiés côté serveur, puis recherchés à nouveau par l'agent dans Windows Update) peuvent être installées |
 | Mode jeu détourné | Noms de processus validés côté serveur et côté agent. Les processus système, anti-triches, Steam et l'agent lui-même ne peuvent jamais être suspendus ni fermés |
 | Vol du token d'un agent | 256 bits, stocké **haché** dans une table illisible ; révocable et régénérable. Sur le PC : chiffré par DPAPI dans un dossier réservé à SYSTEM et aux Administrateurs |
 | Faux agent | Il ne peut écrire que pour sa propre machine : tailles plafonnées, débit limité, valeurs filtrées, horodatage fait par le serveur, types d'événements en liste fermée |
@@ -161,7 +211,16 @@ Autres commandes : `test`, `run`, `status`, `uninstall`.
 | Clickjacking / session oubliée | Refus d'affichage dans une iframe. Session en `sessionStorage`, déconnexion après 15 min d'inactivité |
 | Traçabilité | Journal d'audit des actions d'administration, des politiques et des commandes |
 
-Le schéma a été testé sur PostgreSQL 16 :
+Le schéma social a été testé sur PostgreSQL 16 :
+- un pote ne peut ni booster, ni installer de pilote, ni inscrire à un défi le PC d'un autre ;
+- la vue sociale ne contient ni les processus ni l'IP ;
+- un pilote non proposé par Windows Update est refusé ;
+- la limite de 3 PC par personne est appliquée ;
+- les notifications « qui est chaud ? » arrivent à l'agent ;
+- un défi démarre à l'heure prévue ;
+- badges, titres, récap et Wrapped sont calculés correctement.
+
+Le schéma v2 (base) a lui aussi été testé sur PostgreSQL 16 :
 - sans A2F, rien n'est visible ;
 - un lecteur n'a accès qu'à ses machines ;
 - une commande hors liste est refusée, même pour un admin ;
@@ -172,6 +231,9 @@ Le schéma a été testé sur PostgreSQL 16 :
 
 ### Limites à connaître
 - **Non testé sur un vrai PC Windows** dans ce dépôt. Le code compile sans avertissement (cross-compilation) et la logique est couverte par des tests, mais l'appel aux capteurs, à PresentMon, à ETW, au Wi-Fi et à WMI n'a pas pu être exécuté ici. Lance d'abord `PcMonitorAgent.exe test`, puis `run` pour voir le journal.
+- **Pilotes et Boost non testés sur Windows** : l'API Windows Update (COM) et le vidage de la mémoire en veille compilent, mais n'ont pas pu être exécutés ici. Fais un premier essai avec « Chercher maintenant » sur ton propre PC.
+- Le statut AFK et les notifications sur le PC ont besoin de l'overlay (lancé à l'ouverture de session). Sans lui, le PC apparaît « en ligne » et les notifications n'arrivent que sur le site et sur Discord.
+- Les badges et le récap ont besoin de `pg_cron`. Sinon, l'admin peut les lancer à la main (*Utilisateurs & agents → Discord → Publier le récap maintenant*).
 - L'**overlay** fonctionne en plein écran fenêtré / sans bordure (mode par défaut de la plupart des jeux récents), pas en plein écran exclusif.
 - Wi-Fi : sous Windows 11 24H2, le nom du réseau (SSID) peut être masqué si l'accès à la localisation est désactivé.
 - L'exe pèse environ 75 Mo (runtime .NET, WinForms et ETW intégrés) et **n'est pas signé** : SmartScreen affichera un avertissement. Vérifie l'empreinte SHA-256 de la Release.

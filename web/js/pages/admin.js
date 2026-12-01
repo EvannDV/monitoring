@@ -30,7 +30,7 @@ export async function render(ctx) {
 }
 
 async function fetchAgents() {
-  agentsCache = await q(sb.from("agents").select("id,name,revoked,last_seen,last_ip,created_at,ver:last_data->>agent_version,remote:inventory->remote_actions").order("name"));
+  agentsCache = await q(sb.from("agents").select("id,name,owner_id,revoked,last_seen,last_ip,created_at,ver:last_data->>agent_version,remote:inventory->remote_actions").order("name"));
   return agentsCache;
 }
 
@@ -125,6 +125,7 @@ function tokenDialog(name, token) {
 
 async function agents(body) {
   const list = await fetchAgents();
+  if (!usersCache.length) { try { usersCache = (await adminApi("list")).users; } catch { /* ignore */ } }
   const name = h("input", { placeholder: "ex. PC de Léo", maxLength: 64 });
   const create = h("button", { type: "button", class: "btn primary" }, icon("sparkles"), "Générer un token");
   create.addEventListener("click", () => busy(create, async () => {
@@ -142,6 +143,11 @@ async function agents(body) {
       h("td", { class: "muted", text: ago(a.last_seen) }),
       h("td", { class: "mono small", text: a.last_ip || "—" }),
       h("td", { text: a.ver || "—" }),
+      h("td", null, (() => {
+        const sel = h("select", null, h("option", { value: "", text: "—" }), usersCache.map((u) => h("option", { value: u.id, text: u.email, selected: u.id === a.owner_id })));
+        sel.addEventListener("change", () => busy(sel, async () => { await rpc("admin_set_owner", { p_agent: a.id, p_user: sel.value || null }); toast("Propriétaire mis à jour."); }));
+        return sel;
+      })()),
       h("td", null, a.remote == null ? h("span", { class: "muted", text: "—" }) : h("span", { class: "badge " + (a.remote ? "brand" : ""), text: a.remote ? "autorisées" : "refusées" })),
       h("td", null, h("div", { class: "actions" },
         act("Renommer", async () => {
@@ -164,7 +170,7 @@ async function agents(body) {
     h("div", { class: "card" }, cardHead("Ajouter une machine", "cpu"),
       h("div", { class: "row", style: { alignItems: "flex-end" } }, h("label", { style: { flex: "1 1 260px" } }, "Nom", name), create)),
     h("div", { class: "card" }, h("div", { class: "table-wrap" }, h("table", null,
-      h("thead", null, h("tr", null, ["Nom", "Statut", "Dernier contact", "IP", "Version", "Actions à distance", ""].map((t) => h("th", { text: t })))),
+      h("thead", null, h("tr", null, ["Nom", "Statut", "Dernier contact", "IP", "Version", "Propriétaire", "Actions à distance", ""].map((t) => h("th", { text: t })))),
       h("tbody", null, rows)))));
 }
 
@@ -173,6 +179,7 @@ const DISCORD_KINDS = [
   ["temp_critical", "Température critique"], ["crash", "Plantage (BSOD, arrêt brutal, pilote GPU)"], ["offline", "PC injoignable"],
   ["download_complete", "Téléchargement Steam terminé"], ["network_degraded", "Connexion dégradée en jeu"], ["throttling", "Throttling en jeu"],
   ["bandwidth_hog", "Appli qui consomme la connexion en jeu"], ["disk_space", "Disque presque plein"], ["back_online", "PC de nouveau en ligne"], ["game_mode", "Mode jeu activé"],
+  ["lfg", "« Qui est chaud pour une game ? »"], ["recap", "Récap du dimanche"], ["driver_update", "Pilote installé"],
 ];
 
 async function discord(body) {
@@ -198,6 +205,9 @@ async function discord(body) {
       h("div", { class: "stack" },
         h("p", { class: "muted small", text: "Dans Discord : Paramètres du salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL. L'URL est stockée côté serveur et n'est plus jamais réaffichée ; les notifications partent de Supabase, pas des PC." }),
         url, h("div", { class: "row" }, save, test, h("span", { class: "spacer" }), clear))),
+    h("div", { class: "card" }, cardHead("Récap & badges", "sparkles"),
+      h("p", { class: "muted small", text: "Le récap est publié automatiquement chaque dimanche à 19 h UTC dans le chat (et sur Discord) ; les badges sont recalculés toutes les 15 min. Tu peux forcer les deux maintenant." }),
+      (() => { const b = h("button", { type: "button", class: "btn" }, icon("sparkles"), "Publier le récap maintenant"); b.addEventListener("click", () => busy(b, async () => { await rpc("admin_run_recap"); toast("Récap publié dans le chat."); })); return b; })()),
     h("div", { class: "card" }, cardHead("Quelles alertes envoyer ?", "bell"),
       h("div", { class: "grid g2", style: { gap: "10px" } }, boxes.map(([, l]) => l)),
       h("div", { class: "row", style: { marginTop: "14px" } }, saveKinds)));

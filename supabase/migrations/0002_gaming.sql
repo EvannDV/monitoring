@@ -1,6 +1,6 @@
 -- =============================================================================
 --  PC Monitor v2 — jeux, réseau, entretien, alertes, commandes, multi-PC
---  À exécuter APRÈS 0001_init.sql (SQL Editor > coller > Run). Ré-exécutable.
+--  À exécuter APRÈS 0001_init.sql, puis exécuter 0003_social.sql. Pour rejouer : 0002 puis 0003.
 --
 --  Nouveaux principes :
 --   * L'agent ne parle qu'à 3 fonctions : ingest_metrics (mesures), agent_sync

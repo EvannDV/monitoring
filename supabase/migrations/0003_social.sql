@@ -691,7 +691,7 @@ begin
   if not public.is_active_user() then raise exception 'forbidden' using errcode = '42501'; end if;
   select jsonb_build_object(
     'machines', (select jsonb_agg(jsonb_build_object(
-        'id', a.id, 'owner', coalesce(p.display_name, split_part(p.email, '@', 1)), 'color', p.color,
+        'id', a.id, 'owner', coalesce(p.display_name, split_part(p.email, '@', 1)), 'color', p.color, 'avatar', p.avatar,
         'social', public.social_machine(a),
         'policy_power', a.policy -> 'game_mode' -> 'power_plan',
         'bench', (select jsonb_build_object('cpu_multi', b.cpu_multi, 'cpu_single', b.cpu_single, 'mem_bw', b.mem_bw, 'disk_read', b.disk_read)

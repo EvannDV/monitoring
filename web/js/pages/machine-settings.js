@@ -87,15 +87,18 @@ export function policyForm(policy) {
 }
 
 export const COMMANDS = [
+  { kind: "boost_on", label: "Boost", icon: "rocket", tip: "Conditions optimales : alimentation max, cache mémoire vidé, priorité au jeu, applis de synchro en pause." },
+  { kind: "boost_off", label: "Arrêter le Boost", icon: "x", tip: "Restaure tout." },
   { kind: "run_benchmark", label: "Lancer un benchmark", icon: "rocket", tip: "CPU, mémoire et disque (~30 s). Refusé si une partie est en cours." },
   { kind: "net_speedtest", label: "Test de débit Internet", icon: "download", tip: "Téléchargement de test pendant 10 s maximum." },
   { kind: "game_mode_on", label: "Activer le mode jeu", icon: "gamepad", tip: "Jusqu'à désactivation manuelle." },
   { kind: "game_mode_off", label: "Désactiver le mode jeu", icon: "x", tip: "Restaure l'alimentation et reprend les applis suspendues." },
   { kind: "rescan", label: "Rescanner les jeux", icon: "refresh", tip: "Met à jour l'inventaire (jeux, pilotes)." },
+  { kind: "driver_scan", label: "Chercher des pilotes", icon: "download", tip: "Interroge Windows Update (peut prendre quelques minutes)." },
 ];
 
 export function commandHistory(rows, agentsById) {
-  const label = (k) => COMMANDS.find((c) => c.kind === k)?.label || (k === "steam_install" ? "Installation Steam" : k);
+  const label = (k) => COMMANDS.find((c) => c.kind === k)?.label || ({ steam_install: "Installation Steam", driver_install: "Installation de pilote" }[k] || k);
   const st = { pending: ["", "En attente"], sent: ["brand", "Envoyée"], done: ["good", "Terminée"], failed: ["crit", "Échec"], rejected: ["warn", "Refusée par le PC"], expired: ["", "Expirée"] };
   if (!rows.length) return h("p", { class: "muted small", text: "Aucune commande envoyée." });
   return h("div", { class: "table-wrap" }, h("table", null,
@@ -109,18 +112,18 @@ export function commandHistory(rows, agentsById) {
 }
 
 export async function settings(ctx) {
-  const a = await q(sb.from("agents").select("id,name,policy,remote:inventory->remote_actions").eq("id", ctx.agentId).maybeSingle());
+  const a = await q(sb.from("agents").select("id,name,policy,remote:inventory->remote_actions,features:last_data->features").eq("id", ctx.agentId).maybeSingle());
   const form = policyForm(a?.policy || {});
   const save = h("button", { type: "button", class: "btn primary" }, icon("check"), "Enregistrer la politique");
   save.addEventListener("click", () => busy(save, async () => {
-    await rpc("admin_set_policy", { p_agents: [ctx.agentId], p_policy: form.read() });
+    await rpc("set_my_policy", { p_agent: ctx.agentId, p_policy: form.read() });
     toast("Politique enregistrée : appliquée par l'agent sous 20 s.");
   }));
 
   const histHost = h("div");
   const loadHist = async () => histHost.replaceChildren(commandHistory(await q(sb.from("commands").select("*").eq("agent_id", ctx.agentId).order("created_at", { ascending: false }).limit(25))));
   const send = async (btn, kind, args = {}) => busy(btn, async () => {
-    await rpc("admin_queue_command", { p_agents: [ctx.agentId], p_kind: kind, p_args: args });
+    await rpc("queue_my_command", { p_agent: ctx.agentId, p_kind: kind, p_args: args });
     toast("Commande envoyée (prise en compte sous 20 s).");
     loadHist();
   });
@@ -133,7 +136,7 @@ export async function settings(ctx) {
   });
 
   put(ctx.root, 
-    a?.remote === false ? h("div", { class: "callout warn" }, icon("shield"), h("div", null, h("strong", { text: "Actions à distance refusées par ce PC" }),
+    (a?.remote === false || a?.features?.remote_actions === false) ? h("div", { class: "callout warn" }, icon("shield"), h("div", null, h("strong", { text: "Actions à distance refusées par ce PC" }),
       h("div", { class: "muted small", text: "Par sécurité, le propriétaire du PC doit les autoriser localement : PcMonitorAgent.exe setup … --allow-remote (ou répondre « o » dans l'assistant). La politique (mode jeu automatique, RGB, alertes) s'applique quand même." }))) : null,
     form.el,
     h("div", { class: "row" }, h("span", { class: "spacer" }), save),

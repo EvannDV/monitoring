@@ -1,94 +1,98 @@
-/* Classements entre machines : benchmarks, FPS sur les jeux communs, chaleur, temps de jeu, mises à jour. */
-import { h, put, cardHead, fmt, temp, duration, cover, agentStatus } from "../ui.js";
-import { sb, q, CFG } from "../supa.js";
+/* Classements, titres, records et défis benchmark. */
+import { h, put, icon, cardHead, cover, fmt, duration, dateTime, dateOnly, seg, toast, dialog, temp } from "../ui.js";
+import { sb, q, rpc } from "../supa.js";
+import { avatar, TITLES } from "../social.js";
 
-function bars(rows, format, { medal = true } = {}) {
-  if (!rows.length) return h("p", { class: "muted small", text: "Pas encore de données." });
-  const max = Math.max(...rows.map((r) => r.value), 1e-9);
-  return h("div", { class: "bars" }, rows.map((r, i) => h("div", { class: "bar-row" },
-    h("span", { class: "name" }, medal ? h("span", { text: ["🥇 ", "🥈 ", "🥉 "][i] || `${i + 1}. ` }) : null, r.name),
-    h("div", { class: "track" }, h("span", { style: { width: (100 * r.value) / max + "%" } })),
-    h("span", { class: "val", text: format(r.value) }))));
-}
+let days = 7;
 
 export async function render(ctx) {
-  const since90 = new Date(Date.now() - 90 * 864e5).toISOString();
-  const [agents, benches, sessions] = await Promise.all([
-    q(sb.from("agents").select("id,name,revoked,last_seen,summary:last_data->summary,agent_version:last_data->>agent_version,drivers:inventory->drivers").order("name")),
-    q(sb.from("benchmarks").select("agent_id,ts,cpu_single,cpu_multi,mem_bw,disk_read,net_down").order("ts", { ascending: false }).limit(500)),
-    q(sb.from("game_sessions").select("agent_id,game_key,game_name,duration_s,avg_fps,low1_fps,started_at").gt("started_at", since90).limit(3000)),
-  ]);
-  const live = agents.filter((a) => !a.revoked);
-  const name = new Map(live.map((a) => [a.id, a.name]));
+  const body = h("div", { class: "stack", style: { gap: "20px" } });
+  const newChallenge = h("button", { type: "button", class: "btn primary" }, icon("rocket"), "Lancer un défi benchmark");
+  newChallenge.addEventListener("click", createChallenge);
+  put(ctx.root,
+    h("div", { class: "page-head" },
+      h("div", { class: "titles" }, h("h1", null, "Classements ", h("span", { class: "grad-text", text: "& défis" })),
+        h("p", { class: "muted", text: "Titres honorifiques (ou moqueurs), records, configs les plus puissantes et défis en direct." })),
+      seg([{ value: 7, label: "7 jours" }, { value: 30, label: "30 jours" }, { value: 365, label: "1 an" }], days, (v) => { days = v; load(); }),
+      newChallenge),
+    body);
 
-  // Benchmarks : dernier résultat par machine et par métrique.
-  const latest = (key) => {
-    const seen = new Map();
-    for (const b of benches) if (b[key] != null && !seen.has(b.agent_id) && name.has(b.agent_id)) seen.set(b.agent_id, b[key]);
-    return [...seen.entries()].map(([id, v]) => ({ name: name.get(id), value: v })).sort((a, b) => b.value - a.value);
-  };
+  async function load() {
+    body.replaceChildren(h("div", { class: "card skel", style: { height: "220px" } }));
+    const [lb, challenges] = await Promise.all([
+      rpc("social_leaderboards", { p_days: days }),
+      q(sb.from("challenges").select("*").order("starts_at", { ascending: false }).limit(10)),
+    ]);
+    const rec = lb.records || {};
+    const recCard = (e, label, r, fmtV) => h("div", { class: "title-card" }, h("span", { class: "e", text: e }), h("span", { class: "t", text: label }),
+      r ? h("div", { class: "row", style: { gap: "8px" } }, avatar(r, 26), h("strong", { text: r.name })) : h("span", { class: "muted", text: "—" }),
+      r ? h("span", { class: "small muted", text: fmtV(r) }) : null);
 
-  // Jeux communs : FPS moyen pondéré par la durée, par machine.
-  const perGame = new Map();
-  for (const s of sessions) {
-    if (!s.avg_fps || !name.has(s.agent_id)) continue;
-    const g = perGame.get(s.game_key) || { key: s.game_key, name: s.game_name, m: new Map() };
-    const e = g.m.get(s.agent_id) || { w: 0, v: 0, l: 0 };
-    e.w += s.duration_s; e.v += s.avg_fps * s.duration_s; e.l += (s.low1_fps || 0) * s.duration_s;
-    g.m.set(s.agent_id, e);
-    perGame.set(s.game_key, g);
+    body.replaceChildren();
+    put(body,
+      (lb.titles || []).length ? h("div", null, h("h2", { style: { marginBottom: "12px" }, text: `Titres de la semaine du ${dateOnly(lb.titles[0].week)}` }),
+        h("div", { class: "grid g4" }, lb.titles.map((t) => {
+          const [e, n, d, f] = TITLES[t.title] || ["🏅", t.title, "", (v) => fmt(v)];
+          return h("a", { class: "title-card", href: "#/u/" + t.user_id, style: { color: "inherit", textDecoration: "none" } },
+            h("span", { class: "e", text: e }), h("span", { class: "t", text: n }), h("span", { class: "small muted", text: d }),
+            h("div", { class: "row", style: { gap: "8px" } }, avatar(t, 26), h("strong", { text: t.name }), h("span", { class: "spacer" }), h("span", { class: "badge brand", text: f(t.value) })));
+        }))) : null,
+      h("div", null, h("h2", { style: { marginBottom: "12px" }, text: "Records" }), h("div", { class: "grid g4" },
+        recCard("⏱️", "Plus longue session", rec.longest, (r) => `${duration(r.value, true)} de ${r.game}`),
+        recCard("🎲", "Le plus de jeux en un jour", rec.most_games_day, (r) => `${r.value} jeux le ${dateOnly(r.day)}`),
+        recCard("🚀", "Meilleurs FPS moyens", rec.best_fps, (r) => `${fmt(r.value)} FPS sur ${r.game}`),
+        recCard("🐌", "Pire ping", rec.worst_ping, (r) => `${fmt(r.value)} ms sur ${r.game}`))),
+      h("div", { class: "grid g2" },
+        board("Temps de jeu", "clock", lb.playtime, (v) => duration(v, true)),
+        board("PC le plus chaud", "flame", lb.hottest, (v) => temp(v), true),
+        board("Plus long uptime", "bolt", lb.uptime, (v) => duration(v), true),
+        board("Benchmark CPU (multi-cœur)", "cpu", (lb.benchmarks || []).map((b) => ({ ...b, value: b.cpu_multi })), (v) => fmt(v) + " pts", true)),
+      h("h2", { text: "FPS sur un même jeu" }),
+      h("p", { class: "muted small", text: "Pour comparer « à réglages égaux », annote tes sessions (ex. « 1440p Ultra », « 1080p Compétitif ») : chaque note a sa propre ligne." }),
+      (lb.games_fps || []).length ? h("div", { class: "grid g2" }, lb.games_fps.map((g) => h("div", { class: "card" },
+        h("div", { class: "row", style: { flexWrap: "nowrap", marginBottom: "12px" } }, cover(g.key, g.name, true), h("h2", { text: g.name })),
+        h("div", { class: "bars" }, (g.entries || []).slice(0, 8).map((e, i, arr) => {
+          const max = arr[0]?.fps || 1;
+          return h("div", { class: "bar-row" },
+            h("span", { class: "name" }, ["🥇 ", "🥈 ", "🥉 "][i] || "", e.name, e.label ? h("span", { class: "muted small", text: ` · ${e.label}` }) : null),
+            h("div", { class: "track", title: e.gpu || "" }, h("span", { style: { width: (100 * e.fps) / max + "%" } })),
+            h("span", { class: "val", text: `${fmt(e.fps)} FPS` }));
+        }))))) : h("div", { class: "card empty", text: "Pas encore de parties sur cette période." }),
+      h("div", { class: "card" }, cardHead("Défis benchmark", "rocket"),
+        challenges.length ? h("div", { class: "stack", style: { gap: "10px" } }, challenges.map((c) => {
+          const upcoming = new Date(c.starts_at) > new Date();
+          return h("a", { class: "row", href: "#/challenge/" + c.id, style: { justifyContent: "space-between", color: "inherit" } },
+            h("span", null, h("strong", { text: c.title }), h("span", { class: "muted small", text: ` · ${dateTime(c.starts_at)}` })),
+            h("span", { class: "badge " + (upcoming ? "brand" : ""), text: upcoming ? "À venir" : "Résultats" }));
+        })) : h("p", { class: "muted", text: "Aucun défi pour l'instant. Lance-en un : chacun inscrit son PC, le test démarre partout à la même heure et les résultats tombent en direct." })));
   }
-  const common = [...perGame.values()].filter((g) => g.m.size >= 2).sort((a, b) => b.m.size - a.m.size).slice(0, 6);
-
-  // Temps de jeu (30 j)
-  const play = new Map();
-  for (const s of sessions) if (Date.now() - new Date(s.started_at) < 30 * 864e5 && name.has(s.agent_id)) play.set(s.agent_id, (play.get(s.agent_id) || 0) + s.duration_s);
-
-  // Chaleur actuelle
-  const online = live.filter((a) => agentStatus(a, CFG.offlineAfterSeconds)[0] !== "off");
-  const heat = online.map((a) => ({ name: a.name, value: Math.max(a.summary?.cpu_temp || 0, a.summary?.gpu_temp || 0), cpu: a.summary?.cpu_temp, gpu: a.summary?.gpu_temp }))
-    .filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
-
-  // À jour : version de l'agent et pilote GPU le plus récent par fabricant.
-  const newestAgent = live.map((a) => a.agent_version).filter(Boolean).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
-  const gpuDrv = (a) => (a.drivers || []).find((d) => d.kind === "gpu");
-  const newestByVendor = new Map();
-  for (const a of live) {
-    const d = gpuDrv(a);
-    if (!d?.date) continue;
-    const vendor = /nvidia/i.test(d.provider + d.name) ? "NVIDIA" : /amd|radeon|advanced/i.test(d.provider + d.name) ? "AMD" : "Intel";
-    if (!newestByVendor.has(vendor) || d.date > newestByVendor.get(vendor).date) newestByVendor.set(vendor, d);
-  }
-
-  put(ctx.root, 
-    h("div", { class: "page-head" }, h("div", { class: "titles" },
-      h("h1", null, "Classement ", h("span", { class: "grad-text", text: "du parc" })),
-      h("p", { class: "muted", text: "Compare tes machines : puissance brute, FPS réels sur les mêmes jeux, chaleur et mises à jour." }))),
-    h("div", { class: "grid g2" },
-      h("div", { class: "card" }, cardHead("CPU multi-cœur", "cpu", h("span", { class: "muted small", text: "points" })), bars(latest("cpu_multi"), (v) => fmt(v))),
-      h("div", { class: "card" }, cardHead("CPU mono-cœur", "cpu", h("span", { class: "muted small", text: "points" })), bars(latest("cpu_single"), (v) => fmt(v, 1))),
-      h("div", { class: "card" }, cardHead("Bande passante mémoire", "memory"), bars(latest("mem_bw"), (v) => fmt(v, 1) + " Go/s")),
-      h("div", { class: "card" }, cardHead("Disque (lecture séquentielle)", "disk"), bars(latest("disk_read"), (v) => fmt(v) + " Mo/s"))),
-    h("h2", { text: "FPS sur les jeux en commun (90 jours)" }),
-    common.length ? h("div", { class: "grid g2" }, common.map((g) => h("div", { class: "card" },
-      h("div", { class: "row", style: { marginBottom: "14px", flexWrap: "nowrap" } }, cover(g.key, g.name, true), h("h2", { text: g.name })),
-      bars([...g.m.entries()].map(([id, e]) => ({ name: name.get(id), value: e.v / e.w })).sort((a, b) => b.value - a.value), (v) => fmt(v) + " FPS"))))
-      : h("div", { class: "card empty", text: "Joue au même jeu sur au moins deux machines pour les comparer." }),
-    h("div", { class: "grid g3" },
-      h("div", { class: "card" }, cardHead("Qui chauffe le plus ?", "flame"), bars(heat, (v) => temp(v), { medal: false })),
-      h("div", { class: "card" }, cardHead("Temps de jeu (30 j)", "clock"), bars([...play.entries()].map(([id, v]) => ({ name: name.get(id), value: v })).sort((a, b) => b.value - a.value), (v) => duration(v, true))),
-      h("div", { class: "card" }, cardHead("Qui est à jour ?", "check"),
-        h("div", { class: "stack", style: { gap: "10px" } }, live.map((a) => {
-          const d = gpuDrv(a);
-          const vendor = d ? (/nvidia/i.test(d.provider + d.name) ? "NVIDIA" : /amd|radeon|advanced/i.test(d.provider + d.name) ? "AMD" : "Intel") : null;
-          const newest = vendor ? newestByVendor.get(vendor) : null;
-          const drvOk = !d || !newest || d.date >= newest.date;
-          const agentOk = !a.agent_version || a.agent_version === newestAgent;
-          return h("div", { class: "row", style: { justifyContent: "space-between" } },
-            h("strong", { text: a.name }),
-            h("div", { class: "row", style: { gap: "6px" } },
-              d ? h("span", { class: "badge " + (drvOk ? "good" : "warn"), text: `GPU ${d.friendly || d.version}${drvOk ? "" : " · retard"}` }) : h("span", { class: "badge", text: "pilote ?" }),
-              a.agent_version ? h("span", { class: "badge " + (agentOk ? "" : "warn"), text: "agent " + a.agent_version }) : null));
-        })))));
+  await load();
 }
 
+function board(title, ic, rows, format, showMachine) {
+  rows = rows || [];
+  const max = Math.max(1e-9, ...rows.map((r) => r.value || 0));
+  return h("div", { class: "card" }, cardHead(title, ic),
+    rows.length ? h("div", { class: "bars" }, rows.slice(0, 8).map((r, i) => h("div", { class: "bar-row" },
+      h("a", { class: "name", href: "#/u/" + r.user_id, style: { color: "inherit", display: "flex", gap: "8px", alignItems: "center" } },
+        h("span", { text: ["🥇", "🥈", "🥉"][i] || `${i + 1}.` }), avatar(r, 22), h("span", { text: r.name + (showMachine && r.machine ? ` · ${r.machine}` : "") })),
+      h("div", { class: "track" }, h("span", { style: { width: (100 * (r.value || 0)) / max + "%" } })),
+      h("span", { class: "val", text: format(r.value) })))) : h("p", { class: "muted small", text: "Pas encore de données." }));
+}
+
+async function createChallenge() {
+  const title = h("input", { value: "Défi du soir", maxLength: 60 });
+  const d = new Date(Date.now() + 30 * 60e3);
+  d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
+  const pad = (n) => String(n).padStart(2, "0");
+  const when = h("input", { type: "datetime-local", value: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` });
+  const r = await dialog("Nouveau défi benchmark", [
+    h("p", { class: "muted", text: "Chaque pote inscrit son PC. À l'heure dite, le benchmark (CPU, mémoire, disque, ~30 s) se lance partout en même temps et les résultats s'affichent en direct." }),
+    h("label", null, "Nom du défi", title), h("label", null, "Départ", when),
+  ], [{ label: "Annuler", value: "c", cls: "ghost" }, { label: "Créer le défi", value: "ok", cls: "primary" }]);
+  if (r !== "ok") return;
+  try {
+    const id = await rpc("create_challenge", { p_title: title.value, p_starts_at: new Date(when.value).toISOString() });
+    location.hash = "#/challenge/" + id;
+  } catch (e) { toast(e.message, true); }
+}

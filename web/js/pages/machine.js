@@ -6,6 +6,7 @@ import {
 import { CFG, sb, q, rpc, isAdmin } from "../supa.js";
 import { LineChart } from "../charts.js";
 import { SESSION_COLS, sessionsTable, compareTable } from "../sessions.js";
+import { boostButton, canControl } from "../social.js";
 
 const TABS = [
   { id: "live", label: "Live", icon: "pulse" },
@@ -20,27 +21,32 @@ let rangeMinutes = 60;
 try { rangeMinutes = parseInt(localStorage.getItem("pcm-range"), 10) || 60; } catch { /* ignore */ }
 
 export async function render(ctx, [id, tab]) {
-  const agent = await q(sb.from("agents").select("id,name,revoked,last_seen,last_ip,online_state,last_data").eq("id", id).maybeSingle());
+  const agent = await q(sb.from("agents").select("id,name,owner_id,revoked,last_seen,last_ip,online_state,last_data").eq("id", id).maybeSingle());
   if (!agent) { put(ctx.root, h("div", { class: "card empty", text: "Machine introuvable ou accès refusé." })); return; }
-  const tabsAvail = TABS.filter((t) => !t.admin || isAdmin());
+  const control = canControl(agent);
+  const tabsAvail = TABS.filter((t) => !t.admin || control);
   const active = tabsAvail.some((t) => t.id === tab) ? tab : "live";
 
   const title = h("h1", { text: agent.name });
   const sub = h("div", { class: "muted small" });
   const statusSlot = h("span");
+  const boostSlot = h("span");
   const body = h("div", { class: "stack", style: { gap: "20px" } });
   put(ctx.root, 
     h("div", { class: "page-head" },
       h("div", { class: "titles" },
-        h("a", { class: "crumb", href: "#/" }, icon("back"), "Vue d'ensemble"),
+        h("a", { class: "crumb", href: "#/machines" }, icon("back"), "Machines"),
         h("div", { class: "row" }, title, statusSlot),
-        sub)),
+        sub),
+      boostSlot),
     tabs(tabsAvail, active, (t) => { history.replaceState(null, "", `#/m/${id}/${t}`); renderTab(t); }),
     body);
 
   const header = (a) => {
     const d = a.last_data || {}, host = d.host || {};
-    statusSlot.replaceChildren(statusEl(agentStatus({ ...a, game_name: d.game?.name }, CFG.offlineAfterSeconds)));
+    const st = agentStatus({ ...a, game_name: d.game?.name }, CFG.offlineAfterSeconds);
+    statusSlot.replaceChildren(statusEl(st));
+    boostSlot.replaceChildren(control && st[0] !== "off" ? boostButton({ id: a.id, live: { boost: d.game_mode?.boost === true } }, { big: true }) : "");
     sub.textContent = [host.name, host.os?.replace("Microsoft ", ""), host.logical_cores && `${host.logical_cores} threads`,
       host.uptime_s != null && `allumé depuis ${duration(host.uptime_s)}`, `contact ${ago(a.last_seen)}`].filter(Boolean).join(" · ");
   };
@@ -53,7 +59,7 @@ export async function render(ctx, [id, tab]) {
     ctx.timers.length = 0;
     body.replaceChildren();
     tabCtx = { leave: [] };
-    const sub = { ...ctx, root: body, header, agentId: id, agentName: agent.name };
+    const sub = { ...ctx, root: body, header, agentId: id, agentName: agent.name, agent, control };
     if (t === "live") return live(sub, agent);
     if (t === "games") return games(sub);
     if (t === "network") return network(sub);

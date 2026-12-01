@@ -1,7 +1,7 @@
 -- =============================================================================
 --  PC Monitor — schéma Supabase
 --  À exécuter UNE fois dans : Supabase > SQL Editor (ou `supabase db push`),
---  puis exécuter 0002_gaming.sql. (0002 peut être ré-exécuté sans risque.)
+--  puis 0002_gaming.sql et 0003_social.sql. (Pour rejouer : 0002 puis 0003, jamais 0001.)
 --
 --  Principes de sécurité :
 --   * RLS activé sur toutes les tables, AUCUNE écriture directe depuis le client.

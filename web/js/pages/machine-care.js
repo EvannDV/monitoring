@@ -10,6 +10,34 @@ const VENDOR_LINKS = [
   [/realtek/i, "https://www.realtek.com/Download/List?cate_id=593"],
 ];
 
+/** Pilotes proposés par Windows Update pour ce PC : installation par le propriétaire ou un admin. */
+async function wuCard(ctx) {
+  const a = await q(sb.from("agents").select("driver_updates,driver_updates_at,allowed:inventory->driver_updates,feat:last_data->features").eq("id", ctx.agentId).maybeSingle());
+  const list = Array.isArray(a?.driver_updates) ? a.driver_updates : [];
+  const allowed = a?.allowed === true || a?.feat?.driver_updates === true;
+  const checks = list.map((u) => [u, h("input", { type: "checkbox", checked: true })]);
+  const install = h("button", { type: "button", class: "btn primary", disabled: !list.length || !allowed }, icon("download"), "Installer la sélection");
+  const scan = h("button", { type: "button", class: "btn" }, icon("refresh"), "Chercher maintenant");
+  install.addEventListener("click", () => busy(install, async () => {
+    const ids = checks.filter(([, c]) => c.checked).map(([u]) => u.id);
+    if (!ids.length) return toast("Coche au moins un pilote.", true);
+    if (!(await confirmDialog("Installer les pilotes", `${ids.length} pilote(s) signé(s) Microsoft vont être téléchargés et installés via Windows Update. L'écran peut clignoter ; aucun redémarrage n'est forcé (le PC te le proposera si besoin). Pas pendant une partie !`, "Installer"))) return;
+    await rpc("queue_my_command", { p_agent: ctx.agentId, p_kind: "driver_install", p_args: { update_ids: ids } });
+    toast("Installation envoyée : suis l'avancement dans Réglages → Historique.");
+  }));
+  scan.addEventListener("click", () => busy(scan, async () => {
+    await rpc("queue_my_command", { p_agent: ctx.agentId, p_kind: "driver_scan", p_args: {} });
+    toast("Recherche lancée (quelques minutes). Recharge l'onglet ensuite.");
+  }));
+  return h("div", { class: "card" }, cardHead("Mettre à jour les pilotes", "download", h("span", { class: "muted small", text: a?.driver_updates_at ? `vérifié ${ago(a.driver_updates_at)}` : "jamais vérifié" })),
+    !allowed ? h("div", { class: "callout warn", style: { marginBottom: "12px" } }, icon("shield"), h("span", { text: "L'installation à distance n'est pas autorisée sur ce PC. Relance PcMonitorAgent.exe (ou « setup … --allow-drivers ») et réponds « o » à la question sur les pilotes." })) : null,
+    list.length ? h("div", { class: "stack", style: { gap: "8px" } }, checks.map(([u, c]) => h("label", { class: "check", style: { alignItems: "flex-start" } }, c,
+      h("div", null, h("strong", { text: u.title }), h("div", { class: "small muted", text: [u.class, u.manufacturer, u.date && dateOnly(u.date), u.size && bytes(u.size)].filter(Boolean).join(" · ") })))))
+      : h("p", { class: "muted", text: a?.driver_updates_at ? "Windows Update ne propose aucun pilote pour ce PC : tout est à jour de ce côté. 👍" : "Recherche pas encore effectuée (automatique toutes les 12 h)." }),
+    h("div", { class: "row", style: { marginTop: "14px" } }, install, scan),
+    h("p", { class: "muted small", style: { marginTop: "10px" }, text: "Seuls les pilotes signés que Microsoft propose pour CE PC peuvent être installés : aucune autre source, aucun exécutable arbitraire. Le CPU et la RAM n'ont pas de pilote à proprement parler (c'est le chipset et le BIOS) ; le BIOS n'est jamais mis à jour à distance (risque de rendre le PC inutilisable). Pour la toute dernière version GPU, NVIDIA App ou AMD Adrenalin restent plus rapides que Windows Update." }));
+}
+
 export async function care(ctx) {
   const [agent, drift, benches, fleet, recent] = await Promise.all([
     q(sb.from("agents").select("id,name,inventory,inventory_at,maintenance").eq("id", ctx.agentId).maybeSingle()),
@@ -83,7 +111,8 @@ export async function care(ctx) {
   const hw = inv.hardware || {};
   const spec = (k, v) => v ? h("div", { class: "sensor" }, h("span", { class: "muted", text: k }), h("span", { class: "v", text: v })) : null;
 
-  put(ctx.root, 
+  const wu = ctx.control ? await wuCard(ctx).catch(() => null) : null;
+  put(ctx.root, wu,
     h("div", { class: "card" }, cardHead("Refroidissement & poussière", "fan", cleanedBtn), callout,
       h("div", { style: { height: "14px" } }), driftHost,
       h("p", { class: "muted small", style: { marginTop: "8px" }, text: `Température moyenne par semaine quand la charge dépasse 50 %. Référence depuis le ${dateOnly(drift?.baseline_from)}${drift?.last_cleaned ? ` (dernier nettoyage : ${dateOnly(drift.last_cleaned)})` : ""}.` })),

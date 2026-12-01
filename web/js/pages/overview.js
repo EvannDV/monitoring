@@ -14,8 +14,8 @@ export async function render(ctx) {
   put(ctx.root, 
     h("div", { class: "page-head" },
       h("div", { class: "titles" },
-        h("h1", null, "Vue ", h("span", { class: "grad-text", text: "d'ensemble" })),
-        h("p", { class: "muted", text: "Tout ton parc en temps réel : qui joue, qui chauffe, qui est à jour." })),
+        h("h1", null, "Mes ", h("span", { class: "grad-text", text: "machines" })),
+        h("p", { class: "muted", text: "Tes PC (et ceux que l'admin t'a partagés) en temps réel." })),
       h("span", { class: "muted small", id: "ov-updated" })),
     h("div", { class: "kpis" },
       kpi("online", "Machines en ligne", "grid"),
@@ -44,7 +44,7 @@ export async function render(ctx) {
     if (!visible.length) {
       grid.replaceChildren(h("div", { class: "card empty span-all" },
         h("p", { text: "Aucune machine visible pour l'instant." }),
-        h("p", { class: "muted small", text: "Un administrateur doit créer un agent (Utilisateurs & agents → Agents) ou te donner accès à une machine." })));
+        h("p", { class: "muted small" }, "Ajoute ton PC depuis ", h("a", { href: "#/me", text: "Mon profil" }), " : tu obtiendras un token à coller dans l'agent.")));
     } else {
       grid.replaceChildren(...st.map(([a, s]) => card(a, s, sparks)));
     }
