@@ -13,7 +13,8 @@ export async function render(ctx) {
       h("p", { class: "muted", text: "Toutes les actions sont vérifiées côté serveur (rôle admin + A2F) et journalisées." }))),
     tabs([
       { id: "users", label: "Utilisateurs", icon: "user" }, { id: "agents", label: "Agents", icon: "cpu" },
-      { id: "discord", label: "Discord", icon: "discord" }, { id: "audit", label: "Journal d'audit", icon: "list" },
+      { id: "discord", label: "Discord", icon: "discord" }, { id: "push", label: "Notifications", icon: "bell" },
+      { id: "audit", label: "Journal d'audit", icon: "list" },
     ], tab, (t) => { tab = t; show(); }),
     body);
 
@@ -23,6 +24,7 @@ export async function render(ctx) {
       if (tab === "users") await users(body);
       else if (tab === "agents") await agents(body);
       else if (tab === "discord") await discord(body);
+      else if (tab === "push") await pushAdmin(body);
       else await audit(body);
     } catch (e) { body.replaceChildren(h("div", { class: "card empty", text: e.message })); }
   }
@@ -213,6 +215,59 @@ async function discord(body) {
       h("div", { class: "row", style: { marginTop: "14px" } }, saveKinds)));
 }
 
+// ------------------------------------------------------------------ notifications push
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+async function pushAdmin(body) {
+  const st = await rpc("admin_push_status");
+  const fnUrl = `${CFG.supabaseUrl.replace(/\/$/, "")}/functions/v1/push`;
+  const keyOk = typeof CFG.vapidPublicKey === "string" && /^[A-Za-z0-9_-]{86,88}$/.test(CFG.vapidPublicKey);
+  const keysHost = h("div", { class: "stack" });
+
+  const gen = h("button", { type: "button", class: "btn" + (keyOk ? "" : " primary") }, icon("shield"), keyOk ? "Générer de nouvelles clés" : "Générer les clés");
+  gen.addEventListener("click", () => busy(gen, async () => {
+    if (keyOk && !(await confirmDialog("Nouvelles clés", "Tous les appareils déjà abonnés devront réactiver les notifications. Continuer ?", "Générer", true))) return;
+    // Générées dans CE navigateur : la clé privée n'est envoyée nulle part.
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    const jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
+    const pub = new Uint8Array([4, ...unb64u(jwk.x), ...unb64u(jwk.y)]);
+    keysHost.replaceChildren(
+      h("div", { class: "callout warn" }, icon("shield"), h("span", { text: "La clé privée n'est affichée qu'ici et maintenant : copie-la directement dans Supabase, ne la mets JAMAIS dans config.js ni dans le dépôt." })),
+      h("p", { class: "small", text: "1. Clé publique → web/js/config.js (vapidPublicKey) ET secret Supabase VAPID_PUBLIC_KEY :" }), secretBox(b64u(pub)),
+      h("p", { class: "small", text: "2. Clé privée → secret Supabase VAPID_PRIVATE_KEY uniquement :" }), secretBox(jwk.d));
+  }));
+
+  const activate = h("button", { type: "button", class: "btn primary" }, icon("check"), st.configured ? "Réactiver l'envoi" : "Activer l'envoi");
+  activate.addEventListener("click", () => busy(activate, async () => {
+    await rpc("admin_setup_push", { p_function_url: fnUrl, p_anon_key: CFG.supabaseKey });
+    toast("Envoi activé : la base appellera la fonction « push » à chaque notification.");
+    pushAdmin(body);
+  }));
+  const test = h("button", { type: "button", class: "btn" }, icon("bell"), "M'envoyer un test");
+  test.addEventListener("click", () => busy(test, async () => {
+    const n = await rpc("test_my_push");
+    toast(n ? `Test envoyé vers ${n} appareil(s).` : "Aucun appareil abonné : active d'abord les notifications dans Mon profil.", !n);
+  }));
+
+  const kpi = (label, v) => h("div", { class: "card kpi" }, h("span", { class: "k", text: label }), h("span", { class: "v", text: String(v) }));
+  const step = (n, title, ok, ...content) => h("div", { class: "card stack" },
+    cardHead(`${n}. ${title}`, ok ? "check" : "clock", h("span", { class: "badge " + (ok ? "good" : ""), text: ok ? "fait" : "à faire" })), ...content);
+
+  body.replaceChildren(
+    h("div", { class: "kpis" }, kpi("Appareils abonnés", st.devices), kpi("Potes équipés", st.users), kpi("En attente", st.pending), kpi("Envoyées (24 h)", st.sent_24h)),
+    step(1, "Clés VAPID", keyOk,
+      h("p", { class: "muted small", text: "Une paire de clés identifie ton serveur auprès d'Apple, Google et Microsoft. Génère-la ici (dans ton navigateur), puis : clé publique dans config.js (et commit), les deux en secrets Supabase (Edge Functions → Secrets)." }),
+      keyOk ? h("p", { class: "small" }, "Clé publique actuelle : ", h("code", { class: "mono", text: CFG.vapidPublicKey.slice(0, 16) + "…" })) : null,
+      h("div", { class: "row" }, gen), keysHost),
+    step(2, "Fonction « push »", st.sent_24h > 0,
+      h("p", { class: "muted small", text: "Supabase → Edge Functions → Deploy a new function → nom « push » → colle le contenu de supabase/functions/push/index.ts → Deploy. Garde « Verify JWT » activé." })),
+    step(3, "Activer l'envoi", st.configured,
+      !st.pg_net ? h("div", { class: "callout warn" }, icon("alert"), h("span", { text: "Extension pg_net absente : active-la (Database → Extensions → pg_net), sinon aucune notification ne part." })) : null,
+      h("p", { class: "muted small", text: "Enregistre l'adresse de la fonction en base et génère un secret partagé (jamais affiché). Ensuite, chaque ping, appel ou alerte part tout seul." }),
+      h("div", { class: "row" }, activate, test)));
+}
+
 // ------------------------------------------------------------------ audit
 const AUDIT = {
   "agent.create": "Agent créé", "agent.rotate_token": "Token régénéré", "agent.revoke": "Agent révoqué", "agent.unrevoke": "Agent réactivé",
@@ -220,7 +275,7 @@ const AUDIT = {
   "user.reset_password": "Mot de passe réinitialisé", "user.reset_mfa": "A2F réinitialisée", "user.disable": "Utilisateur désactivé",
   "user.enable": "Utilisateur réactivé", "user.delete": "Utilisateur supprimé", "user.password_changed": "Mot de passe changé",
   "access.grant": "Accès accordé", "access.revoke": "Accès retiré", "policy.set": "Politique modifiée", "command.queue": "Commande envoyée",
-  "settings.discord_webhook": "Webhook Discord modifié", "settings.discord_kinds": "Types d'alertes Discord", "maintenance.cleaned": "Dépoussiérage noté",
+  "settings.discord_webhook": "Webhook Discord modifié", "settings.discord_kinds": "Types d'alertes Discord", "maintenance.cleaned": "Dépoussiérage noté", "settings.push": "Notifications push configurées",
 };
 
 async function audit(body) {

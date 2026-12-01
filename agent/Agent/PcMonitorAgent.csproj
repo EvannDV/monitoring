@@ -10,7 +10,7 @@
     <AssemblyName>PcMonitorAgent</AssemblyName>
     <RootNamespace>PcMonitorAgent</RootNamespace>
     <!-- Remplacée par le tag (agent-vX.Y.Z) dans le workflow de Release. -->
-    <Version>2.4.1</Version>
+    <Version>2.5.0</Version>
     <!-- Seule source des mises à jour automatiques (figée dans l'exe). -->
     <UpdateRepo Condition="'$(UpdateRepo)' == ''">EvannDV/monitoring</UpdateRepo>
     <ApplicationManifest>app.manifest</ApplicationManifest>

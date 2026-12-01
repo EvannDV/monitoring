@@ -22,10 +22,31 @@ Le QG de ta bande de potes : chacun relie son PC, et tout le monde voit qui joue
 | `agent/Core` | Logique pure testable sous Linux : FPS / 1 % low, goulot, throttling, réseau, bibliothèques, OpenRGB |
 | `agent/Tests` | 27 tests unitaires |
 | `web/` | Panneau (HTML/CSS/JS en modules, aucun script ni police tiers) |
-| `supabase/migrations` | `0001_init.sql`, `0002_gaming.sql`, `0003_social.sql`, puis `0004_update.sql` |
+| `supabase/migrations` | `0001_init.sql`, `0002_gaming.sql`, `0003_social.sql`, `0004_update.sql`, puis `0005_pings_push.sql` |
 | `supabase/functions/admin-users` | Gestion des comptes (clé service, côté serveur uniquement) |
+| `supabase/functions/push` | Envoi des notifications push (Web Push chiffré, clés VAPID) |
 
 ---
+
+## Appli mobile, notifications et pings
+
+- **Appli sur le téléphone (iPhone et Android)**, sans App Store : le site s'installe sur l'écran d'accueil (icône, plein écran, barre du bas). Une bannière explique comment faire au premier passage sur mobile.
+- **Notifications push** sur le téléphone (et sur PC si on veut) : pings des potes, appels « qui est chaud ? », alertes de ses PC (surchauffe, plantage, disque plein, PC injoignable), et en option défis, badges et récap. Chacun choisit dans *Mon profil → Notifications*.
+- **Pings en jeu** : bouton **Ping** sur la carte d'un pote (QG) ou sur son profil → « Viens, on lance ! », « GG 🔥 », « T'es où ?? »… ou un message libre (60 caractères). Le ping s'affiche **en bannière par-dessus son jeu** (overlay PC Monitor, rien n'est injecté) et **sur son téléphone**. Anti-spam côté serveur (6 par minute, 1 toutes les 10 s vers la même personne). Chacun peut couper les pings ou les mettre en pause 1 h / 3 h / 12 h (*Mon profil*), ou d'un coup sur le PC avec **Ctrl+Maj+F9**.
+- **Rester connecté** : case à cocher à la connexion, pour 30 jours sur cet appareil (pratique sur téléphone). Sans elle, la session s'arrête à la fermeture de l'onglet ou après 15 min d'inactivité, comme avant. L'A2F reste exigée à chaque nouvelle connexion.
+
+### Mise en route (une fois, par l'admin)
+1. **SQL Editor** : exécute `0005_pings_push.sql`. **Database → Extensions** : active `pg_net` (et `pg_cron` si ce n'est pas déjà fait).
+2. Panneau → *Utilisateurs & agents → **Notifications*** → **Générer les clés** (elles sont créées dans ton navigateur) :
+   - la **clé publique** va dans `web/js/config.js` (`vapidPublicKey: "…"`) — modifie le fichier sur GitHub et commit ;
+   - Supabase → *Edge Functions → Secrets* : `VAPID_PUBLIC_KEY` = la clé publique, `VAPID_PRIVATE_KEY` = la clé privée. **La clé privée ne va jamais dans le dépôt.**
+3. Supabase → *Edge Functions → Deploy a new function* → nom **`push`** → colle `supabase/functions/push/index.ts` → *Deploy* (laisse « Verify JWT » activé).
+4. Retour dans l'onglet *Notifications* → **Activer l'envoi**, puis active les notifs sur ton téléphone et clique **M'envoyer un test**.
+5. Publie la Release `agent-v2.5.0` : les PC se mettent à jour tout seuls et affichent les pings en jeu.
+
+### Pour chaque pote
+- **iPhone** (iOS 16.4 ou plus) : ouvre le site dans **Safari** → bouton **Partager** → **Sur l'écran d'accueil** → ouvre l'app depuis l'icône → *Moi* → **Activer sur cet appareil** → autorise. Sur iPhone, les notifications ne marchent **que** dans l'app installée.
+- **Android** : ouvre le site dans Chrome → **Installer** (bannière ou menu ⋮ → *Installer l'application*) → *Moi* → **Activer sur cet appareil**.
 
 ## Le QG entre potes
 
@@ -124,7 +145,7 @@ La vue des potes passe exclusivement par des fonctions serveur qui listent les c
 
 ### 1. Supabase
 1. Crée un projet sur [supabase.com](https://supabase.com) (région Europe conseillée).
-2. **SQL Editor** : exécute `supabase/migrations/0001_init.sql`, puis `0002_gaming.sql`, `0003_social.sql` et `0004_update.sql`. (Pour rejouer plus tard : 0002, 0003 puis 0004, jamais 0001.)
+2. **SQL Editor** : exécute `supabase/migrations/0001_init.sql`, puis `0002_gaming.sql`, `0003_social.sql`, `0004_update.sql` et `0005_pings_push.sql`. (Pour rejouer plus tard : de 0002 à 0005 dans l'ordre, jamais 0001.)
    La migration 0002 active `pg_cron` (détection des PC injoignables) et `pg_net` (Discord). Si un message indique qu'ils sont indisponibles, active-les dans **Database → Extensions**, puis relance 0002 (elle peut être rejouée sans risque).
 3. **Authentication → Sign In / Providers** : **désactive** *Allow new users to sign up*.
 4. **Authentication → Multi-Factor** : TOTP activé (c'est le défaut).
@@ -214,6 +235,9 @@ Les agents antérieurs à la v2.4.0 n'ont pas cet updater : il faut les réinsta
 | **Prise de contrôle des PC via le panneau** | Les commandes forment une **liste fermée** : Boost, benchmark, test de débit, mode jeu, rescan, installation Steam par AppID numérique, recherche et installation de pilotes Windows Update. Aucune exécution arbitraire n'existe, même pour un admin. Seuls le propriétaire du PC et l'admin peuvent les envoyer, et le PC doit les avoir acceptées localement (refusé par défaut, avec une option séparée pour les pilotes) |
 | Pote malveillant | Il ne peut ni booster, ni mettre à jour, ni inscrire à un défi le PC d'un autre. Il ne voit ni ses processus ni son IP. Le chat est limité en débit et affiché en texte brut |
 | Mise à jour piégée | Source unique figée dans l'exe (Releases GitHub du dépôt), HTTPS, URL vérifiée, empreinte SHA-256, version de l'exe contrôlée, jamais de retour à une version plus ancienne, retour arrière si échec. La commande `agent_update` ne prend **aucun argument** : impossible de lui faire télécharger autre chose. Limite : quelqu'un qui contrôlerait ton compte GitHub pourrait publier une Release (l'exe n'est pas signé) — active l'A2F sur GitHub |
+| Notifications détournées | La fonction `push` n'envoie qu'aux services push officiels (Apple, Google, Mozilla, Microsoft : liste vérifiée en base et dans la fonction), uniquement des messages chiffrés de bout en bout pour l'appareil (RFC 8291). Elle n'est déclenchée qu'avec un secret partagé généré par la base, jamais affiché. Clé privée VAPID uniquement dans les secrets Supabase |
+| Spam de pings | Limites côté serveur (6/min, 1 toutes les 10 s et 20/h vers la même personne), 60 caractères, caractères de contrôle et d'inversion de texte retirés, pause ou coupure par le destinataire, file limitée à 5 sur le PC. On ne voit que les pings qu'on a envoyés ou reçus |
+| Téléphone perdu (« rester connecté ») | Option volontaire, 30 jours maximum. Le mot de passe + l'A2F restent nécessaires pour toute nouvelle connexion ; l'admin peut désactiver le compte à tout moment |
 | Pilote piégé | Seules les mises à jour présentes dans la liste Windows Update **de ce PC** (identifiants vérifiés côté serveur, puis recherchés à nouveau par l'agent dans Windows Update) peuvent être installées |
 | Mode jeu détourné | Noms de processus validés côté serveur et côté agent. Les processus système, anti-triches, Steam et l'agent lui-même ne peuvent jamais être suspendus ni fermés |
 | Vol du token d'un agent | 256 bits, stocké **haché** dans une table illisible ; révocable et régénérable. Sur le PC : chiffré par DPAPI dans un dossier réservé à SYSTEM et aux Administrateurs |
@@ -244,6 +268,7 @@ Le schéma v2 (base) a lui aussi été testé sur PostgreSQL 16 :
 
 ### Limites à connaître
 - **Non testé sur un vrai PC Windows** dans ce dépôt. Le code compile sans avertissement (cross-compilation) et la logique est couverte par des tests, mais l'appel aux capteurs, à PresentMon, à ETW, au Wi-Fi et à WMI n'a pas pu être exécuté ici. Lance d'abord `PcMonitorAgent.exe test`, puis `run` pour voir le journal.
+- **Notifications et pings non testés sur un vrai téléphone ni sur Windows** : le chiffrement des notifications a été vérifié contre la bibliothèque de référence (`http_ece` / `web-push`), et le site installable, les réglages et l'envoi de pings ont été testés dans un navigateur (iPhone et Android simulés). L'envoi réel vers Apple/Google et la bannière dans l'overlay n'ont pas pu être exécutés ici : fais un test avec « M'envoyer un test » et un ping entre deux potes.
 - **Mise à jour automatique non testée sur Windows** : renommage de l'exe en cours d'exécution, redémarrage du service et retour arrière compilent, mais n'ont pas pu être exécutés ici. Teste-la d'abord sur ton PC avant de compter dessus pour les potes.
 - **Pilotes et Boost non testés sur Windows** : l'API Windows Update (COM) et le vidage de la mémoire en veille compilent, mais n'ont pas pu être exécutés ici. Fais un premier essai avec « Chercher maintenant » sur ton propre PC.
 - Le statut AFK et les notifications sur le PC ont besoin de l'overlay (lancé à l'ouverture de session). Sans lui, le PC apparaît « en ligne » et les notifications n'arrivent que sur le site et sur Discord.

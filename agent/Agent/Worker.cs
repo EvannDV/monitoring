@@ -155,12 +155,15 @@ public sealed class Worker : BackgroundService
                 // ---------------- synchronisation : politique + commandes
                 if (now >= nextSync)
                 {
-                    nextSync = now.AddSeconds(10);
+                    nextSync = now.AddSeconds(5);   // les pings des potes arrivent en ~5 s
                     var sync = await api.Sync(syncSince, ct);
                     if (sync?["server_time"]?.GetValue<string>() is string st && DateTimeOffset.TryParse(st, out var stv)) syncSince = stv;
                     if (sync?["notify"] is JsonArray notes)
-                        foreach (var n in notes.OfType<JsonObject>().Take(5))
-                            overlay.Broadcast(new JsonObject { ["type"] = "notify", ["title"] = n["title"]?.DeepClone(), ["body"] = n["body"]?.DeepClone() });
+                        foreach (var n in notes.OfType<JsonObject>().Take(8))
+                            overlay.Broadcast(n["type"]?.GetValue<string>() == "ping"
+                                ? new JsonObject { ["type"] = "ping", ["title"] = n["title"]?.DeepClone(), ["body"] = n["body"]?.DeepClone(),
+                                                   ["color"] = n["color"]?.DeepClone(), ["avatar"] = n["avatar"]?.DeepClone() }
+                                : new JsonObject { ["type"] = "notify", ["title"] = n["title"]?.DeepClone(), ["body"] = n["body"]?.DeepClone() });
                     _policy = Policy.From(sync?["policy"]);
                     net.Targets = _policy.PingTargets;
                     // Les commandes reçues sont marquées « envoyées » côté serveur : on les garde en file

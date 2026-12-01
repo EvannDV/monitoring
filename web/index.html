@@ -9,12 +9,18 @@
     d'envoyer d'en-têtes HTTP : la CSP est donc posée ici.)
   -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.github.com; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.github.com; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#06070c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PC Monitor">
   <title>PC Monitor</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preload" href="fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
   <script src="vendor/supabase-2.120.0.js" defer></script>
@@ -34,6 +40,7 @@
         <p class="muted">Accès réservé. Double authentification obligatoire.</p>
         <label>Adresse e-mail <input type="email" name="email" autocomplete="username" required></label>
         <label>Mot de passe <input type="password" name="password" autocomplete="current-password" required></label>
+        <label class="check small"><input type="checkbox" name="remember"> Rester connecté sur cet appareil (30 jours) — seulement sur ton téléphone ou ton PC perso</label>
         <button type="submit" class="btn primary">Se connecter</button>
       </form>
 
@@ -102,6 +109,7 @@
         <button type="button" class="btn ghost icon" id="theme-toggle-m" aria-label="Changer de thème"><span data-icon="contrast"></span></button>
         <button type="button" class="btn ghost icon" data-action="logout" aria-label="Se déconnecter"><span data-icon="logout"></span></button>
       </div>
+      <div id="install-banner" hidden></div>
       <div id="page"></div>
     </main>
 

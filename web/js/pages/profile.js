@@ -2,6 +2,7 @@
 import { h, put, icon, cardHead, cover, fmt, ago, duration, dateOnly, bytes, temp } from "../ui.js";
 import { rpc } from "../supa.js";
 import { avatar, BADGES, TITLES, STATUS, statusLine, mainMachine, diagChips, boostButton } from "../social.js";
+import { pingButton } from "../pings.js";
 
 export async function render(ctx, [id]) {
   const p = await rpc("social_profile", { p_user: id });
@@ -23,7 +24,7 @@ export async function render(ctx, [id]) {
       h("div", { class: "row" }, h("span", { class: "status " + STATUS[status][0], text: STATUS[status][1] }),
         status !== "offline" ? h("span", { class: "muted small", text: statusLine(mainMachine(live)) }) : null,
         h("span", { class: "muted small", text: `membre depuis ${dateOnly(p.since)}` }))),
-    p.me ? h("a", { class: "btn", href: "#/me" }, icon("sliders"), "Modifier mon profil") : null);
+    p.me ? h("a", { class: "btn", href: "#/me" }, icon("sliders"), "Modifier mon profil") : pingButton({ id, name: p.name, color: p.color, avatar: p.avatar, status }));
   banner.style.setProperty("--pb", `linear-gradient(135deg, ${p.color}, transparent 80%)`);
 
   put(ctx.root, banner,

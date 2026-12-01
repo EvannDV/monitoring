@@ -1,6 +1,8 @@
 /* PC Monitor — point d'entrée : authentification (mot de passe + A2F), routeur, thème. */
 import { $, $$, h, hydrateIcons, toast, busy, errMsg } from "./ui.js";
-import { sb, CFG, state, isAdmin, rpc, q } from "./supa.js";
+import { sb, CFG, state, isAdmin, rpc, q, rememberedUntil, setRemember } from "./supa.js";
+import { checkNewPings } from "./pings.js";
+import { registerServiceWorker, isStandalone, isIOS, isMobile, canPromptInstall, promptInstall, pushState } from "./push.js";
 import { pruneCharts, redrawAll } from "./charts.js";
 
 // ------------------------------------------------------------ anti-iframe (clickjacking)
@@ -63,6 +65,7 @@ $("#form-login").addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.currentTarget;
   busy(f.querySelector("[type=submit]"), async () => {
+    setRemember(f.remember.checked);   // avant la connexion : choisit où la session est gardée
     const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.password.value });
     if (error) return showAuth("#form-login", /rate|too many/i.test(error.message) ? "Trop de tentatives, réessaie plus tard." : "Identifiants invalides ou compte désactivé.");
     await resolveAuthState();
@@ -116,6 +119,7 @@ async function logout(message) {
   state.user = null; state.profile = null;
   try { await sb.auth.signOut(); } catch { /* ignore */ }
   sessionStorage.clear();
+  setRemember(false);
   history.replaceState(null, "", location.pathname);
   showAuth("#form-login", message);
 }
@@ -126,7 +130,8 @@ let lastActivity = Date.now();
 for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"])
   window.addEventListener(ev, () => (lastActivity = Date.now()), { passive: true });
 setInterval(() => {
-  if (state.user && Date.now() - lastActivity > CFG.inactivityMinutes * 60e3) logout("Déconnecté après inactivité.");
+  // Appareil de confiance (« rester connecté ») : pas de déconnexion pour inactivité.
+  if (state.user && !rememberedUntil() && Date.now() - lastActivity > CFG.inactivityMinutes * 60e3) logout("Déconnecté après inactivité.");
 }, 15e3);
 sb.auth.onAuthStateChange((event) => {
   if (event === "SIGNED_OUT" && state.user) { state.user = null; showAuth("#form-login", "Session terminée."); }
@@ -143,6 +148,37 @@ function startApp() {
   for (const e of $$(".admin-only")) e.hidden = !isAdmin();
   refreshAlertCount();
   route();
+  installBanner();
+}
+
+// Téléphone : proposer d'installer l'app (indispensable pour les notifications sur iPhone).
+async function installBanner() {
+  const host = $("#install-banner");
+  let dismissed = 0;
+  try { dismissed = parseInt(localStorage.getItem("pcm-install-dismissed"), 10) || 0; } catch { /* ignore */ }
+  if (!isMobile() || Date.now() - dismissed < 14 * 864e5) return;
+  const close = h("button", { type: "button", class: "btn ghost icon sm", attrs: { "aria-label": "Masquer" } }, h("span", { text: "✕" }));
+  close.addEventListener("click", () => { host.hidden = true; try { localStorage.setItem("pcm-install-dismissed", String(Date.now())); } catch { /* ignore */ } });
+  let body;
+  if (!isStandalone()) {
+    if (isIOS()) {
+      body = [h("strong", { text: "Installe l'app sur ton iPhone" }),
+        h("span", { class: "small muted", text: "Dans Safari : touche Partager (carré avec une flèche) → « Sur l'écran d'accueil ». Les notifications (pings, appels, alertes) ne marchent qu'une fois l'app installée." })];
+    } else {
+      const btn = h("button", { type: "button", class: "btn primary sm", text: "Installer" });
+      btn.addEventListener("click", async () => { if (await promptInstall()) host.hidden = true; else toast("Menu ⋮ du navigateur → « Installer l'application ».", true); });
+      body = [h("strong", { text: "Installe l'app sur ton téléphone" }),
+        h("span", { class: "small muted", text: canPromptInstall() ? "Une icône sur l'écran d'accueil, et les notifications des potes." : "Menu ⋮ du navigateur → « Installer l'application » (ou « Ajouter à l'écran d'accueil »)." }),
+        canPromptInstall() ? btn : null];
+    }
+  } else {
+    if (["on", "unsupported", "not-configured", "denied"].includes(await pushState())) return;
+    body = [h("strong", { text: "Active les notifications" }),
+      h("span", { class: "small muted", text: "Pings des potes, appels « qui est chaud ? », alertes de tes PC." }),
+      h("a", { class: "btn primary sm", href: "#/me", text: "Activer" })];
+  }
+  host.replaceChildren(h("div", { class: "install-banner card" }, h("div", { class: "stack", style: { gap: "4px", flex: 1 } }, body), close));
+  host.hidden = false;
 }
 
 async function refreshAlertCount() {
@@ -155,6 +191,7 @@ async function refreshAlertCount() {
   } catch { /* ignore */ }
 }
 setInterval(() => state.user && !document.hidden && refreshAlertCount(), 60e3);
+setInterval(checkNewPings, 8e3);   // ping reçu pendant qu'on est sur le site
 
 // ------------------------------------------------------------ contexte de page
 let current = null;
@@ -255,6 +292,7 @@ window.addEventListener("hashchange", () => state.user && route());
 
 // ============================================================ démarrage
 document.body.classList.remove("booting");
+registerServiceWorker();
 if (!CFG || /VOTRE-PROJET/.test(CFG.supabaseUrl)) {
   showAuth("#form-login", "Panneau non configuré : renseigne web/js/config.js (URL et clé publique Supabase).");
 } else {

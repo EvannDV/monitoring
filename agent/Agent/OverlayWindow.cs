@@ -15,6 +15,7 @@ public sealed class OverlaySettings
     public string Mode { get; set; } = "auto";      // auto (en jeu) | always | hidden
     public string Corner { get; set; } = "tl";      // tl | tr | bl | br
     public string Size { get; set; } = "normal";    // normal | compact
+    public bool Pings { get; set; } = true;          // pings des potes affichés en jeu (Ctrl+Maj+F9)
 
     private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PcMonitorAgent", "overlay.json");
 
@@ -44,6 +45,8 @@ public sealed class OverlaySettings
 public sealed class OverlayForm : Form
 {
     private const int HotkeyId = 0x5043;
+    private const int HotkeyPings = 0x5044;
+    private readonly PingToast _toast = new();
     private readonly OverlaySettings _cfg = OverlaySettings.Load();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private readonly NotifyIcon _tray;
@@ -101,6 +104,7 @@ public sealed class OverlayForm : Form
     {
         base.OnHandleCreated(e);
         RegisterHotKey(Handle, HotkeyId, 0x0002 | 0x0004 | 0x4000 /* Ctrl+Maj, sans répétition */, (uint)Keys.F10);
+        RegisterHotKey(Handle, HotkeyPings, 0x0002 | 0x0004 | 0x4000, (uint)Keys.F9);
     }
 
     protected override void WndProc(ref Message m)
@@ -109,6 +113,10 @@ public sealed class OverlayForm : Form
         {
             SetMode(_cfg.Mode == "hidden" ? "auto" : "hidden");
             Tick();
+        }
+        else if (m.Msg == 0x0312 && m.WParam == HotkeyPings)
+        {
+            TogglePings();
         }
         base.WndProc(ref m);
     }
@@ -139,12 +147,34 @@ public sealed class OverlayForm : Form
         menu.Items.Add(pos);
         menu.Items.Add(size);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Radio("Pings des potes en jeu (Ctrl+Maj+F9)", () => _cfg.Pings, () => _cfg.Pings = !_cfg.Pings));
         menu.Items.Add("Diagnostic (overlay invisible ?)", null, (_, _) => ShowDiagnostic());
         menu.Items.Add("Quitter l'overlay", null, (_, _) => { _tray.Visible = false; Application.Exit(); });
         return menu;
     }
 
     private void SetMode(string m) { _cfg.Mode = m; _cfg.Save(); }
+
+    private void TogglePings()
+    {
+        _cfg.Pings = !_cfg.Pings;
+        _cfg.Save();
+        // Confirmation visible même en jeu : une bannière, pas une bulle Windows (masquée en plein écran).
+        _toast.Enqueue(new PingToast.Ping("PC Monitor", _cfg.Pings ? "Pings des potes activés 🔔" : "Pings coupés 🔕 (Ctrl+Maj+F9 pour les remettre)", Color.FromArgb(37, 125, 224), "🔔"));
+    }
+
+    private void ShowPing(JsonObject o)
+    {
+        if (!_cfg.Pings) return;
+        var from = Str(o["title"]);
+        var body = Str(o["body"]);
+        if (from.Length == 0 || body.Length == 0) return;
+        from = from.Length > 32 ? from[..32] : from;
+        body = body.Length > 60 ? body[..60] : body;
+        var avatar = Str(o["avatar"]);
+        var p = new PingToast.Ping(from, body, PingToast.ParseColor(Str(o["color"])), avatar.Length is > 0 and <= 8 ? avatar : null);
+        try { BeginInvoke(() => _toast.Enqueue(p)); } catch { }
+    }
 
     private static Icon SafeIcon()
     {
@@ -174,6 +204,7 @@ public sealed class OverlayForm : Form
                     if (type == "stats") { _data = o; _dataAt = DateTime.UtcNow; }
                     else if (type == "steam_install") OpenSteamInstall(o["appid"]);
                     else if (type == "notify") Notify(Str(o["title"]), Str(o["body"]));
+                    else if (type == "ping") ShowPing(o);
                 }
             }
             catch { await Task.Delay(3000); }
@@ -590,8 +621,8 @@ public sealed class OverlayForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _timer.Dispose(); _tray.Visible = false; _tray.Dispose(); }
-        try { UnregisterHotKey(Handle, HotkeyId); } catch { }
+        if (disposing) { _timer.Dispose(); _tray.Visible = false; _tray.Dispose(); _toast.Dispose(); }
+        try { UnregisterHotKey(Handle, HotkeyId); UnregisterHotKey(Handle, HotkeyPings); } catch { }
         base.Dispose(disposing);
     }
 

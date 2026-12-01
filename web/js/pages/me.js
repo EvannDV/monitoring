@@ -2,6 +2,7 @@
 import { h, put, icon, cardHead, busy, toast, dialog, secretBox, confirmDialog, ago } from "../ui.js";
 import { sb, q, rpc, state, CFG } from "../supa.js";
 import { avatar, STATUS } from "../social.js";
+import { notificationsCard, pingSettingsCard } from "./me-notify.js";
 
 const EMOJIS = ["🦊", "🐺", "🐼", "🐸", "🦁", "🐙", "👾", "🤖", "💀", "🔥", "⚡", "🎮", "🍕", "🥷", "🧙", "🐉"];
 const COLORS = ["#22d3ee", "#a78bfa", "#f472b6", "#fb923c", "#facc15", "#4ade80", "#60a5fa", "#f87171"];
@@ -73,7 +74,8 @@ export async function render(ctx) {
               h("span", { class: "muted small", text: m.last_seen ? ago(m.last_seen) : "jamais connecté" }), rot));
         })) : h("p", { class: "muted", text: "Aucun PC relié pour l'instant." }),
         machines.length < 3 ? h("div", { class: "row", style: { alignItems: "flex-end", marginTop: "8px" } }, h("label", { style: { flex: 1 } }, "Nom du PC", newName), add) : null,
-        h("p", { class: "muted small", text: "Tu restes propriétaire de tes PC : toi seul (et l'admin) vois leurs détails (processus, IP, capteurs) et peux les booster ou mettre à jour leurs pilotes. Les potes voient seulement ton statut, ton jeu, tes FPS, tes températures et ta config." }))));
+        h("p", { class: "muted small", text: "Tu restes propriétaire de tes PC : toi seul (et l'admin) vois leurs détails (processus, IP, capteurs) et peux les booster ou mettre à jour leurs pilotes. Les potes voient seulement ton statut, ton jeu, tes FPS, tes températures et ta config." }))),
+    h("div", { class: "grid g2" }, notificationsCard(), pingSettingsCard()));
 }
 
 function tokenDialog(name, token) {

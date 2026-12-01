@@ -2,6 +2,7 @@
 import { h, put, icon, cardHead, cover, fmt, ago, duration, busy, toast, dialog, isNum, temp } from "../ui.js";
 import { sb, q, rpc, state } from "../supa.js";
 import { avatar, statusLine, mainMachine, diagChips, boostButton, STATUS, TITLES } from "../social.js";
+import { pingButton, receivedPings } from "../pings.js";
 
 const ANSWERS = { ready: ["✅", "Prêt"], soon: ["⏳", "Dans 10 min"], no: ["😴", "Pas ce soir"] };
 
@@ -11,6 +12,7 @@ export async function render(ctx) {
   const commonHost = h("div");
   const titlesHost = h("div");
   const chatHost = h("div", { class: "stack", style: { gap: "8px" } });
+  const pingsHost = h("div");
   const meSlot = h("div", { class: "row" });
   const onlineCount = h("span", { class: "badge brand" });
 
@@ -29,8 +31,9 @@ export async function render(ctx) {
       h("div", { class: "card" }, cardHead("Appels en cours", "bell"), lfgHost),
       h("div", { class: "card" }, cardHead("Jeux en commun", "gamepad", h("a", { class: "small", href: "#/ranking", text: "Classements" })), commonHost)),
     h("div", { class: "grid g2" },
-      h("div", { class: "card" }, cardHead("Titres de la semaine", "trophy"), titlesHost),
-      h("div", { class: "card" }, cardHead("Dernières discussions", "list", h("a", { class: "btn sm", href: "#/chat" }, "Ouvrir le chat")), chatHost)));
+      h("div", { class: "card" }, cardHead("Pings reçus", "pulse", h("a", { class: "small", href: "#/me", text: "Réglages" })), pingsHost),
+      h("div", { class: "card" }, cardHead("Dernières discussions", "list", h("a", { class: "btn sm", href: "#/chat" }, "Ouvrir le chat")), chatHost)),
+    h("div", { class: "card" }, cardHead("Titres de la semaine", "trophy"), titlesHost));
 
   let board = [];
 
@@ -96,6 +99,9 @@ export async function render(ctx) {
           h("div", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, text: m.body })));
     }) : [h("p", { class: "muted", text: "Le chat est vide. Dis bonjour !" })]));
   }, 10e3);
+
+  // ----------------------------------------------------------- pings reçus
+  ctx.poll(async () => { pingsHost.replaceChildren(await receivedPings(new Map(board.map((u) => [u.id, u])))); }, 10e3);
 }
 
 function friendCard(u) {
@@ -106,7 +112,8 @@ function friendCard(u) {
     h("div", { class: "friend-top" }, avatar(u, 46, u.status),
       h("div", { class: "who" },
         h("div", { class: "row", style: { gap: "8px" } }, h("span", { class: "friend-name", text: u.name }), u.me ? h("span", { class: "badge", text: "toi" }) : null),
-        h("div", { class: "friend-sub" }, h("span", { class: "status " + cls, text: label }), u.status !== "offline" ? " · " + statusLine(m) : ""))),
+        h("div", { class: "friend-sub" }, h("span", { class: "status " + cls, text: label }), u.status !== "offline" ? " · " + statusLine(m) : "")),
+      u.me ? null : pingButton(u)),
     m && u.status === "game" && m.game ? h("div", { class: "row", style: { flexWrap: "nowrap" } }, cover(m.game.key, m.game.name, true),
       h("div", { style: { minWidth: 0 } }, h("div", { style: { fontWeight: 700 }, text: m.game.name }),
         h("div", { class: "small muted", text: `${fmt(m.game.fps)} FPS · 1 % low ${fmt(m.game.low1_fps)} · ${duration(m.game.duration_s, true)}` }))) : null,

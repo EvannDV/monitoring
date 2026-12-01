@@ -7,5 +7,7 @@ window.PCM_CONFIG = Object.freeze({
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ3ZWN4ZmJibHpybHVobHJxYWdnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDQzNjUsImV4cCI6MjExMTcyMDM2NX0.mU92Rtz6vMrbzqvCrSRbMvI93WgL5BR_Bn-EZcGcY6M",
   inactivityMinutes: 15,   // déconnexion automatique après inactivité
   offlineAfterSeconds: 30, // machine considérée hors ligne au-delà
-  repo: "EvannDV/monitoring", // dépôt GitHub dont les Releases (agent-vX.Y.Z) fournissent les mises à jour de l'agent
+  repo: "EvannDV/monitoring",
+  // Notifications push (iPhone, Android, PC) : clé PUBLIQUE VAPID générée dans Administration → Notifications.
+  vapidPublicKey: "", // dépôt GitHub dont les Releases (agent-vX.Y.Z) fournissent les mises à jour de l'agent
 });

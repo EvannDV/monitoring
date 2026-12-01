@@ -1,9 +1,33 @@
 /* Client Supabase + accès aux données. La sécurité réelle est côté serveur (RLS + A2F). */
 export const CFG = window.PCM_CONFIG;
 
+/* Par défaut, la session vit dans l'onglet (fermer = se déconnecter). Option « rester connecté
+   sur cet appareil » (30 jours, choisie à la connexion) : la session est gardée sur l'appareil,
+   pratique pour l'app sur téléphone. L'A2F reste exigée à chaque nouvelle connexion. */
+const REMEMBER_KEY = "pcm-remember-until";
+const REMEMBER_DAYS = 30;
+function safe(fn, fallback) { try { return fn(); } catch { return fallback; } }
+export function rememberedUntil() {
+  const t = safe(() => parseInt(localStorage.getItem(REMEMBER_KEY), 10), NaN);
+  return Number.isFinite(t) && t > Date.now() ? t : 0;
+}
+export function setRemember(on) {
+  safe(() => {
+    if (on) localStorage.setItem(REMEMBER_KEY, String(Date.now() + REMEMBER_DAYS * 864e5));
+    else { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem("pcm-auth"); }
+  });
+}
+// Souvenir expiré : on efface la session gardée.
+if (!rememberedUntil()) safe(() => { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem("pcm-auth"); });
+const authStorage = {
+  getItem: (k) => safe(() => (rememberedUntil() ? localStorage : sessionStorage).getItem(k), null),
+  setItem: (k, v) => safe(() => (rememberedUntil() ? localStorage : sessionStorage).setItem(k, v)),
+  removeItem: (k) => safe(() => { localStorage.removeItem(k); sessionStorage.removeItem(k); }),
+};
+
 export const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
   auth: {
-    storage: window.sessionStorage,   // fermer l'onglet = se déconnecter
+    storage: authStorage,
     storageKey: "pcm-auth",
     persistSession: true,
     autoRefreshToken: true,

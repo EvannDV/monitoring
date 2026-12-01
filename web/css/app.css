@@ -601,3 +601,22 @@ dialog h2 { font-size: 19px; }
 .boost-card { border-color: color-mix(in srgb, #ec4899 40%, transparent); background: linear-gradient(135deg, color-mix(in srgb, #f97316 14%, transparent), color-mix(in srgb, #8b5cf6 12%, transparent) 70%), var(--glass); }
 .boost-badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-weight: 750; color: #fff; background: linear-gradient(135deg, #f97316, #ec4899 60%, #8b5cf6); box-shadow: 0 0 22px rgba(236, 72, 153, .35); }
 .boost-badge svg { width: 15px; height: 15px; }
+
+/* ---------------------------------------------------------------- appli installée (PWA), pings */
+.install-banner { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.install-banner .btn.sm { align-self: flex-start; margin-top: 6px; }
+@media (display-mode: standalone) {
+  .mobile-top { padding-top: env(safe-area-inset-top); }
+}
+@media (max-width: 960px) {
+  .mobile-bar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+.push-devices { display: grid; gap: 8px; }
+.ping-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.ping-presets .btn { border-radius: 999px; }
+.ping-list { display: grid; gap: 10px; }
+.ping-item { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ping-item .bubble { background: var(--glass-hi); border-radius: 14px; padding: 6px 12px; font-weight: 600; overflow-wrap: anywhere; }
+.friend .ping-btn { flex: none; }
+.ping-presets .btn.active { background: var(--brand); color: var(--on-brand, #04121a); border-color: transparent; }
