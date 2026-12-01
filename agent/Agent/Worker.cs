@@ -39,6 +39,9 @@ public sealed class Worker : BackgroundService
         using var rgb = new RgbController(_log);
         var commandsBusy = 0;
         var driversBusy = 0;
+        var healthy = false;
+        var updateBusy = 0;
+        var pendingCommands = new System.Collections.Concurrent.ConcurrentQueue<JsonObject>();
         DateTimeOffset? syncSince = null;
 
         // Démarrage
@@ -74,7 +77,7 @@ public sealed class Worker : BackgroundService
         var interval = TimeSpan.FromSeconds(_cfg.IntervalSeconds);
         DateTime nextSync = DateTime.MinValue, nextInventory = DateTime.UtcNow.AddSeconds(45), nextSensors = DateTime.MinValue,
                  nextSteam = DateTime.UtcNow.AddSeconds(60), nextRescan = DateTime.UtcNow.AddHours(6),
-                 nextDrivers = DateTime.UtcNow.AddMinutes(10);
+                 nextDrivers = DateTime.UtcNow.AddMinutes(10), nextUpdate = DateTime.UtcNow.AddMinutes(5);
         int failures = 0;
         _log.LogInformation("Agent {V} démarré (actions à distance : {R}).", Program.Version, _cfg.AllowRemoteActions ? "autorisées" : "refusées");
 
@@ -89,6 +92,7 @@ public sealed class Worker : BackgroundService
                 if (sensors) nextSensors = now.AddSeconds(10);
                 var payload = collector.Collect(sensors, _policy.SendProcesses && _cfg.SendProcesses);
                 var hw = collector.Last;
+                if (!healthy) { healthy = true; Updater.MarkHealthy(); }   // confirme une éventuelle mise à jour
                 net.Sample();
                 var gameStats = net.GameStats;
                 var pingNow = gameStats is { LossPct: < 100 } ? gameStats.AvgMs : net.InternetStats?.AvgMs;
@@ -124,6 +128,7 @@ public sealed class Worker : BackgroundService
                     ["presentmon"] = frames.PresentMonStatus,
                     ["remote_actions"] = _cfg.AllowRemoteActions,
                     ["driver_updates"] = _cfg.AllowDriverUpdates,
+                    ["auto_update"] = _cfg.AutoUpdate,
                     ["overlay_clients"] = overlay.Clients,
                 };
 
@@ -157,12 +162,15 @@ public sealed class Worker : BackgroundService
                             overlay.Broadcast(new JsonObject { ["type"] = "notify", ["title"] = n["title"]?.DeepClone(), ["body"] = n["body"]?.DeepClone() });
                     _policy = Policy.From(sync?["policy"]);
                     net.Targets = _policy.PingTargets;
-                    if (sync?["commands"] is JsonArray cmds && cmds.Count > 0 && Interlocked.Exchange(ref commandsBusy, 1) == 0)
+                    // Les commandes reçues sont marquées « envoyées » côté serveur : on les garde en file
+                    // même si une commande précédente (benchmark…) est encore en cours.
+                    if (sync?["commands"] is JsonArray cmds)
+                        foreach (var c in cmds.OfType<JsonObject>()) pendingCommands.Enqueue((JsonObject)c.DeepClone());
+                    if (!pendingCommands.IsEmpty && Interlocked.Exchange(ref commandsBusy, 1) == 0)
                     {
-                        var list = cmds.OfType<JsonObject>().ToList();
                         _ = Task.Run(async () =>
                         {
-                            try { foreach (var c in list) await HandleCommand(c, api, frames, gameMode, boost, inventory, overlay, ct); }
+                            try { while (pendingCommands.TryDequeue(out var c)) await HandleCommand(c, api, frames, gameMode, boost, inventory, overlay, ct); }
                             finally { Interlocked.Exchange(ref commandsBusy, 0); }
                         }, ct);
                     }
@@ -186,6 +194,18 @@ public sealed class Worker : BackgroundService
                         try { await api.Report("driver_updates", new JsonObject { ["updates"] = DriverUpdater.Scan() }, ct); }
                         catch (Exception ex) { _log.LogDebug("Windows Update : {M}", ex.Message); }
                         finally { Interlocked.Exchange(ref driversBusy, 0); }
+                    }, ct);
+                }
+                // Mise à jour automatique : toutes les 6 h, jamais pendant une partie ni un Boost.
+                if (_cfg.AutoUpdate && now >= nextUpdate && frames.Current is null && !boost.Active && !gameMode.Active
+                    && Interlocked.Exchange(ref updateBusy, 1) == 0)
+                {
+                    nextUpdate = now.AddHours(6);
+                    _ = Task.Run(async () =>
+                    {
+                        try { await SelfUpdate(api, null, ct); }
+                        catch (Exception ex) { _log.LogWarning("Mise à jour automatique : {M}", ex.Message); }
+                        finally { Interlocked.Exchange(ref updateBusy, 0); }
                     }, ct);
                 }
                 if (now >= nextRescan) { nextRescan = now.AddHours(6); _ = Task.Run(inventory.ScanGames, ct); }
@@ -287,6 +307,38 @@ public sealed class Worker : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Vérifie la dernière Release et l'installe si elle est plus récente. Renvoie l'état « à jour »,
+    /// ou null si la mise à jour est lancée (le résultat de la commande est alors déjà envoyé).
+    /// </summary>
+    private readonly SemaphoreSlim _updateLock = new(1, 1);
+
+    private async Task<JsonObject?> SelfUpdate(SupabaseApi api, long? commandId, CancellationToken ct)
+    {
+        if (!await _updateLock.WaitAsync(0, ct)) throw new InvalidOperationException("Une mise à jour est déjà en cours.");
+        try { return await SelfUpdateCore(api, commandId, ct); }
+        finally { _updateLock.Release(); }
+    }
+
+    private async Task<JsonObject?> SelfUpdateCore(SupabaseApi api, long? commandId, CancellationToken ct)
+    {
+        var current = Updater.Current;
+        var latest = await Updater.Latest(ct);
+        if (latest is null || !AgentVersion.IsNewer(latest.Version, current))
+            return new JsonObject { ["up_to_date"] = true, ["version"] = Program.Version, ["latest"] = latest?.Version.ToString(3) };
+
+        _log.LogInformation("Mise à jour {From} → {To} : téléchargement…", Program.Version, latest.Version.ToString(3));
+        var file = await Updater.Download(latest, ct);
+        var info = new JsonObject { ["from"] = Program.Version, ["to"] = latest.Version.ToString(3), ["restarting"] = true };
+        if (commandId is long cid)
+        {
+            try { await api.Report("command_result", new JsonObject { ["id"] = cid, ["ok"] = true, ["result"] = info.DeepClone() }, ct); }
+            catch (Exception ex) { _log.LogWarning("Résultat de commande : {M}", ex.Message); }
+        }
+        Updater.Apply(file);   // la nouvelle version arrête ce service puis prend le relais
+        return null;
+    }
+
     private async Task HandleCommand(JsonObject c, SupabaseApi api, FrameMonitor frames, GameMode gameMode, BoostEngine boost,
                                      Inventory inventory, OverlayBroadcaster overlay, CancellationToken ct)
     {
@@ -298,6 +350,8 @@ public sealed class Worker : BackgroundService
             "driver_scan" => null,
             "driver_install" when !_cfg.AllowDriverUpdates => "Installation de pilotes à distance désactivée sur ce PC (PcMonitorAgent.exe setup … --allow-drivers).",
             "driver_install" => null,
+            "agent_update" when !_cfg.AutoUpdate => "Mises à jour désactivées sur ce PC (réinstaller sans --no-auto-update).",
+            "agent_update" => null,
             _ when !_cfg.AllowRemoteActions => "Actions à distance désactivées sur ce PC (PcMonitorAgent.exe setup … --allow-remote).",
             _ => null,
         };
@@ -354,6 +408,11 @@ public sealed class Worker : BackgroundService
                         string.Join(", ", (r["installed"] as JsonArray ?? new()).Select(x => x?["title"]?.GetValue<string>())) + (reboot ? " — redémarrage nécessaire." : ""));
                     try { await api.Report("driver_updates", new JsonObject { ["updates"] = DriverUpdater.Scan() }, ct); } catch { }
                     if (!okInstall) throw new InvalidOperationException("Windows Update a signalé un échec.");
+                    break;
+                case "agent_update":
+                    if (frames.Current is not null) throw new InvalidOperationException("Une partie est en cours : mise à jour reportée (relance-la après la partie).");
+                    r = await SelfUpdate(api, id, ct);
+                    if (r is null) return;   // résultat déjà envoyé, le service redémarre
                     break;
                 case "game_mode_off":
                     gameMode.Exit();

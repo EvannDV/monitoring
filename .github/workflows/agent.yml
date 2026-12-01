@@ -47,7 +47,19 @@ jobs:
           $h = (Get-FileHash agent/Agent/tools/PresentMon.exe -Algorithm SHA256).Hash.ToLower()
           if ($h -ne $env:PRESENTMON_SHA256) { throw "Empreinte PresentMon inattendue : $h" }
       - name: Publier
-        run: dotnet publish agent/Agent/PcMonitorAgent.csproj -c Release -o out
+        shell: pwsh
+        run: |
+          # Sur un tag agent-vX.Y.Z, la version de l'exe est celle du tag : c'est elle que les agents
+          # comparent pour se mettre à jour. Le dépôt source des mises à jour est figé dans l'exe.
+          $props = @("-p:UpdateRepo=${{ github.repository }}")
+          if ("${{ github.ref }}" -like "refs/tags/agent-v*") {
+            $v = "${{ github.ref_name }}".Substring(7)
+            if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Tag invalide : attendu agent-vX.Y.Z (ex. agent-v2.4.0)" }
+            $props += "-p:Version=$v"
+          }
+          dotnet publish agent/Agent/PcMonitorAgent.csproj -c Release -o out @props
+          $fv = (Get-Item out/PcMonitorAgent.exe).VersionInfo.FileVersion
+          Write-Host "Version de l'exe : $fv"
       - name: Empreinte SHA-256
         shell: pwsh
         run: |
@@ -64,6 +76,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/agent-v')
         uses: softprops/action-gh-release@v2
         with:
+          make_latest: true
           files: |
             out/PcMonitorAgent.exe
             out/PcMonitorAgent.exe.sha256

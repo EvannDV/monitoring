@@ -32,6 +32,12 @@ public sealed partial class AgentConfig
     /// </summary>
     public bool AllowDriverUpdates { get; set; }
 
+    /// <summary>
+    /// Installe les nouvelles versions de l'agent publiées dans les Releases GitHub du dépôt officiel
+    /// (automatiquement, ou à la demande depuis le panneau). Activé par défaut.
+    /// </summary>
+    public bool AutoUpdate { get; set; } = true;
+
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("PcMonitorAgent/v1/token");
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 

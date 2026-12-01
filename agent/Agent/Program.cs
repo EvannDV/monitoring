@@ -9,7 +9,8 @@ namespace PcMonitorAgent;
 
 public static class Program
 {
-    public const string Version = "2.3.0";
+    /// <summary>Version figée à la compilation (le workflow la tire du tag agent-vX.Y.Z).</summary>
+    public static string Version { get; } = Updater.Current.ToString(3);
     private const string ServiceName = "PcMonitorAgent";
     private const string DisplayName = "PC Monitor Agent";
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
@@ -24,6 +25,8 @@ public static class Program
 
         var command = args.Length > 0 ? args[0].ToLowerInvariant() : "wizard";
         if (command == "overlay") return RunOverlay();
+        // Lancé par le service (SYSTEM) après le remplacement de l'exe : redémarre, vérifie, revient en arrière si besoin.
+        if (command == "finish-update") return IsAdmin() ? Updater.Finish(args) : 1;
 
         // Les commandes d'installation exigent les droits administrateur : relance via l'UAC.
         if (command is "wizard" or "setup" or "install" or "uninstall" or "run" or "test" && !IsAdmin())
@@ -62,6 +65,7 @@ public static class Program
     {
         var cfg = AgentConfig.Load();
         Config = cfg;
+        Updater.Cleanup();
         var builder = Host.CreateApplicationBuilder(args);
         builder.Services.AddWindowsService(o => o.ServiceName = ServiceName);
         builder.Services.AddSingleton(cfg);
@@ -93,7 +97,7 @@ public static class Program
             Utilisation :
               PcMonitorAgent.exe                 Assistant interactif (configuration + installation)
               PcMonitorAgent.exe setup --url https://xxx.supabase.co --key <clé publique> --token pcm_...
-                                       [--interval 2] [--no-processes] [--allow-remote] [--allow-drivers]
+                                       [--interval 2] [--no-processes] [--allow-remote] [--allow-drivers] [--no-auto-update]
               PcMonitorAgent.exe install         Installe et démarre le service + l'overlay
               PcMonitorAgent.exe uninstall       Supprime le service et l'overlay
               PcMonitorAgent.exe test            Affiche une mesure (JSON) sans rien envoyer
@@ -104,6 +108,8 @@ public static class Program
             --allow-remote autorise les actions demandées depuis le panneau (Boost, benchmark, mode jeu,
             installation Steam). --allow-drivers autorise l'installation de pilotes Windows Update.
             Sans ces options, l'agent ne fait qu'envoyer des mesures.
+            Mises à jour : l'agent s'installe tout seul les nouvelles versions publiées sur
+            github.com/{Updater.Repo} (empreinte vérifiée). --no-auto-update les désactive.
             """);
         return 0;
     }
@@ -120,8 +126,12 @@ public static class Program
         Console.WriteLine("\nPilotes : permettre d'installer depuis le panneau les pilotes proposés par Windows Update");
         Console.WriteLine("(uniquement des pilotes signés Microsoft pour ce PC, jamais de redémarrage forcé).");
         var drivers = Ask("Autoriser ? (o/N) : ").Trim().ToLowerInvariant() is "o" or "oui" or "y" or "yes";
+        Console.WriteLine($"\nMises à jour : installer automatiquement les nouvelles versions de l'agent publiées sur");
+        Console.WriteLine($"github.com/{Updater.Repo} (empreinte vérifiée, jamais pendant une partie).");
+        var auto = Ask("Activer les mises à jour automatiques ? (O/n) : ").Trim().ToLowerInvariant() is not ("n" or "non" or "no");
         var cfg = BuildConfig(url, key, token, 2, true, remote);
         cfg.AllowDriverUpdates = drivers;
+        cfg.AutoUpdate = auto;
         cfg.Save();
         Console.WriteLine($"\nConfiguration enregistrée (token chiffré) dans {AgentConfig.FilePath}");
         Install();
@@ -135,6 +145,7 @@ public static class Program
         var cfg = BuildConfig(Get(o, "url").TrimEnd('/'), Get(o, "key"), Get(o, "token"), interval,
                               !o.ContainsKey("no-processes"), o.ContainsKey("allow-remote"));
         cfg.AllowDriverUpdates = o.ContainsKey("allow-drivers");
+        cfg.AutoUpdate = !o.ContainsKey("no-auto-update");
         cfg.Save();
         Console.WriteLine($"Configuration enregistrée (token chiffré DPAPI) : {AgentConfig.FilePath}");
         return 0;

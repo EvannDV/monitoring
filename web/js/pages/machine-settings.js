@@ -1,6 +1,7 @@
 /* Onglet « Réglages » (admin) : politique de la machine + actions à distance. */
 import { h, put, icon, cardHead, busy, toast, dateTime } from "../ui.js";
 import { sb, q, rpc } from "../supa.js";
+import { agentUpdateCard } from "../updates.js";
 
 export const DEFAULT_POLICY = {
   game_mode: { enabled: false, power_plan: true, suspend: ["OneDrive.exe"], close: [] },
@@ -95,6 +96,7 @@ export const COMMANDS = [
   { kind: "game_mode_off", label: "Désactiver le mode jeu", icon: "x", tip: "Restaure l'alimentation et reprend les applis suspendues." },
   { kind: "rescan", label: "Rescanner les jeux", icon: "refresh", tip: "Met à jour l'inventaire (jeux, pilotes)." },
   { kind: "driver_scan", label: "Chercher des pilotes", icon: "download", tip: "Interroge Windows Update (peut prendre quelques minutes)." },
+  { kind: "agent_update", label: "Mettre à jour l'agent", icon: "download", tip: "Installe la dernière version publiée sur GitHub (empreinte vérifiée), puis redémarre l'agent. Jamais pendant une partie." },
 ];
 
 export function commandHistory(rows, agentsById) {
@@ -112,7 +114,7 @@ export function commandHistory(rows, agentsById) {
 }
 
 export async function settings(ctx) {
-  const a = await q(sb.from("agents").select("id,name,policy,remote:inventory->remote_actions,features:last_data->features").eq("id", ctx.agentId).maybeSingle());
+  const a = await q(sb.from("agents").select("id,name,policy,remote:inventory->remote_actions,features:last_data->features,ver:last_data->>agent_version").eq("id", ctx.agentId).maybeSingle());
   const form = policyForm(a?.policy || {});
   const save = h("button", { type: "button", class: "btn primary" }, icon("check"), "Enregistrer la politique");
   save.addEventListener("click", () => busy(save, async () => {
@@ -138,10 +140,11 @@ export async function settings(ctx) {
   put(ctx.root, 
     (a?.remote === false || a?.features?.remote_actions === false) ? h("div", { class: "callout warn" }, icon("shield"), h("div", null, h("strong", { text: "Actions à distance refusées par ce PC" }),
       h("div", { class: "muted small", text: "Par sécurité, le propriétaire du PC doit les autoriser localement : PcMonitorAgent.exe setup … --allow-remote (ou répondre « o » dans l'assistant). La politique (mode jeu automatique, RGB, alertes) s'applique quand même." }))) : null,
+    agentUpdateCard(ctx.agentId, a?.ver, a?.features, () => loadHist()),
     form.el,
     h("div", { class: "row" }, h("span", { class: "spacer" }), save),
     h("div", { class: "card" }, cardHead("Actions à distance", "play"),
-      h("div", { class: "row" }, COMMANDS.map((c) => { const b = h("button", { type: "button", class: "btn", title: c.tip }, icon(c.icon), c.label); b.addEventListener("click", () => send(b, c.kind)); return b; })),
+      h("div", { class: "row" }, COMMANDS.filter((c) => c.kind !== "agent_update").map((c) => { const b = h("button", { type: "button", class: "btn", title: c.tip }, icon(c.icon), c.label); b.addEventListener("click", () => send(b, c.kind)); return b; })),
       h("div", { class: "row", style: { marginTop: "12px" } }, appid, steamBtn,
         h("span", { class: "muted small", text: "Steam affiche sa propre fenêtre de confirmation sur le PC (session ouverte requise)." })),
       h("p", { class: "muted small", style: { marginTop: "12px" }, text: "Liste fermée : aucune autre commande ne peut être exécutée, même par un administrateur." })),

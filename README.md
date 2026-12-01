@@ -22,7 +22,7 @@ Le QG de ta bande de potes : chacun relie son PC, et tout le monde voit qui joue
 | `agent/Core` | Logique pure testable sous Linux : FPS / 1 % low, goulot, throttling, réseau, bibliothèques, OpenRGB |
 | `agent/Tests` | 27 tests unitaires |
 | `web/` | Panneau (HTML/CSS/JS en modules, aucun script ni police tiers) |
-| `supabase/migrations` | `0001_init.sql`, `0002_gaming.sql`, puis `0003_social.sql` |
+| `supabase/migrations` | `0001_init.sql`, `0002_gaming.sql`, `0003_social.sql`, puis `0004_update.sql` |
 | `supabase/functions/admin-users` | Gestion des comptes (clé service, côté serveur uniquement) |
 
 ---
@@ -124,7 +124,7 @@ La vue des potes passe exclusivement par des fonctions serveur qui listent les c
 
 ### 1. Supabase
 1. Crée un projet sur [supabase.com](https://supabase.com) (région Europe conseillée).
-2. **SQL Editor** : exécute `supabase/migrations/0001_init.sql`, puis `0002_gaming.sql`, puis `0003_social.sql`. (Pour rejouer plus tard : 0002 puis 0003, jamais 0001.)
+2. **SQL Editor** : exécute `supabase/migrations/0001_init.sql`, puis `0002_gaming.sql`, `0003_social.sql` et `0004_update.sql`. (Pour rejouer plus tard : 0002, 0003 puis 0004, jamais 0001.)
    La migration 0002 active `pg_cron` (détection des PC injoignables) et `pg_net` (Discord). Si un message indique qu'ils sont indisponibles, active-les dans **Database → Extensions**, puis relance 0002 (elle peut être rejouée sans risque).
 3. **Authentication → Sign In / Providers** : **désactive** *Allow new users to sign up*.
 4. **Authentication → Multi-Factor** : TOTP activé (c'est le défaut).
@@ -166,10 +166,11 @@ update public.profiles set role = 'admin' where email = 'ton@email.fr';
 
 ### 5. Agent sur chaque PC
 1. Chaque pote va dans **Mon profil → Mes PC → Ajouter ce PC** (3 PC maximum). Le PC lui appartient et un token s'affiche une fois. L'admin peut aussi créer un agent et choisir son propriétaire.
-2. Récupère `PcMonitorAgent.exe` dans l'onglet **Actions** (artefact) ou dans une **Release** (tag `agent-v2.0.0`). PresentMon y est intégré et son empreinte est vérifiée au build.
+2. Récupère `PcMonitorAgent.exe` dans la dernière **Release** du dépôt (onglet *Releases*). PresentMon y est intégré et son empreinte est vérifiée au build.
 3. Double-clique sur l'exe (UAC). L'assistant demande l'URL, la clé et le token, puis pose deux questions :
    - autoriser les **actions à distance** (Boost, benchmark, mode jeu, installation Steam) ?
    - autoriser les **mises à jour de pilotes** depuis le site ?
+   - activer les **mises à jour automatiques de l'agent** (oui par défaut) ?
    
    Il installe ensuite le service et l'overlay, qui est aussi l'icône de notifications dans la barre des tâches.
 
@@ -183,7 +184,17 @@ En ligne de commande :
 .\PcMonitorAgent.exe install
 ```
 
-Autres commandes : `test`, `run`, `status`, `uninstall`.
+Autres commandes : `test`, `run`, `status`, `uninstall`. Option `--no-auto-update` pour refuser les mises à jour automatiques.
+
+### 6. Publier une nouvelle version de l'agent (plus besoin de tout réinstaller)
+À partir de la v2.4.0, l'agent se met à jour **tout seul** :
+1. Sur GitHub : *Releases → Draft a new release → Choose a tag* → tape `agent-v2.5.0` (un numéro plus grand que le précédent, format `X.Y.Z`) → *Create new tag* → *Publish release*. Le workflow compile l'exe, y inscrit la version du tag et attache `PcMonitorAgent.exe` et son `.sha256` à la Release (5 à 10 min).
+2. Chaque PC vérifie toutes les 6 h (jamais pendant une partie ni un Boost) et s'installe la nouvelle version.
+3. Pour ne pas attendre : page de la machine → pastille **« Mise à jour dispo »** → *Réglages → Version de l'agent → Mettre à jour* (propriétaire ou admin), ou **Déploiement → Mettre à jour l'agent** pour tout le parc d'un coup.
+
+Ce que fait l'agent : il lit la dernière Release du dépôt **figé dans l'exe à la compilation**, n'accepte qu'une version strictement plus récente, télécharge l'exe depuis `github.com/<dépôt>/releases/download/…` uniquement, vérifie l'empreinte SHA-256 et la version inscrite dans l'exe, remplace le fichier, redémarre le service et relance l'overlay. Si la nouvelle version ne démarre pas dans les 90 s, il **revient automatiquement** à l'ancienne. Journal : `%ProgramData%\PcMonitorAgent\update\update.log`.
+
+Les agents antérieurs à la v2.4.0 n'ont pas cet updater : il faut les réinstaller **une dernière fois** à la main (même token, la configuration est réécrite).
 
 **Options :**
 - **RGB** : installe [OpenRGB](https://openrgb.org), active *SDK Server → Start Server*, puis active le RGB dans l'onglet Réglages de la machine.
@@ -202,6 +213,7 @@ Autres commandes : `test`, `run`, `status`, `uninstall`.
 | Lecteur curieux | Il ne voit que ses machines, ni les comptes, ni l'audit, ni les commandes |
 | **Prise de contrôle des PC via le panneau** | Les commandes forment une **liste fermée** : Boost, benchmark, test de débit, mode jeu, rescan, installation Steam par AppID numérique, recherche et installation de pilotes Windows Update. Aucune exécution arbitraire n'existe, même pour un admin. Seuls le propriétaire du PC et l'admin peuvent les envoyer, et le PC doit les avoir acceptées localement (refusé par défaut, avec une option séparée pour les pilotes) |
 | Pote malveillant | Il ne peut ni booster, ni mettre à jour, ni inscrire à un défi le PC d'un autre. Il ne voit ni ses processus ni son IP. Le chat est limité en débit et affiché en texte brut |
+| Mise à jour piégée | Source unique figée dans l'exe (Releases GitHub du dépôt), HTTPS, URL vérifiée, empreinte SHA-256, version de l'exe contrôlée, jamais de retour à une version plus ancienne, retour arrière si échec. La commande `agent_update` ne prend **aucun argument** : impossible de lui faire télécharger autre chose. Limite : quelqu'un qui contrôlerait ton compte GitHub pourrait publier une Release (l'exe n'est pas signé) — active l'A2F sur GitHub |
 | Pilote piégé | Seules les mises à jour présentes dans la liste Windows Update **de ce PC** (identifiants vérifiés côté serveur, puis recherchés à nouveau par l'agent dans Windows Update) peuvent être installées |
 | Mode jeu détourné | Noms de processus validés côté serveur et côté agent. Les processus système, anti-triches, Steam et l'agent lui-même ne peuvent jamais être suspendus ni fermés |
 | Vol du token d'un agent | 256 bits, stocké **haché** dans une table illisible ; révocable et régénérable. Sur le PC : chiffré par DPAPI dans un dossier réservé à SYSTEM et aux Administrateurs |
@@ -232,6 +244,7 @@ Le schéma v2 (base) a lui aussi été testé sur PostgreSQL 16 :
 
 ### Limites à connaître
 - **Non testé sur un vrai PC Windows** dans ce dépôt. Le code compile sans avertissement (cross-compilation) et la logique est couverte par des tests, mais l'appel aux capteurs, à PresentMon, à ETW, au Wi-Fi et à WMI n'a pas pu être exécuté ici. Lance d'abord `PcMonitorAgent.exe test`, puis `run` pour voir le journal.
+- **Mise à jour automatique non testée sur Windows** : renommage de l'exe en cours d'exécution, redémarrage du service et retour arrière compilent, mais n'ont pas pu être exécutés ici. Teste-la d'abord sur ton PC avant de compter dessus pour les potes.
 - **Pilotes et Boost non testés sur Windows** : l'API Windows Update (COM) et le vidage de la mémoire en veille compilent, mais n'ont pas pu être exécutés ici. Fais un premier essai avec « Chercher maintenant » sur ton propre PC.
 - Le statut AFK et les notifications sur le PC ont besoin de l'overlay (lancé à l'ouverture de session). Sans lui, le PC apparaît « en ligne » et les notifications n'arrivent que sur le site et sur Discord.
 - Les badges et le récap ont besoin de `pg_cron`. Sinon, l'admin peut les lancer à la main (*Utilisateurs & agents → Discord → Publier le récap maintenant*).

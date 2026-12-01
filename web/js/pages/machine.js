@@ -7,6 +7,7 @@ import { CFG, sb, q, rpc, isAdmin } from "../supa.js";
 import { LineChart } from "../charts.js";
 import { SESSION_COLS, sessionsTable, compareTable } from "../sessions.js";
 import { boostButton, canControl } from "../social.js";
+import { latestAgent, needsUpdate } from "../updates.js";
 
 const TABS = [
   { id: "live", label: "Live", icon: "pulse" },
@@ -30,13 +31,14 @@ export async function render(ctx, [id, tab]) {
   const title = h("h1", { text: agent.name });
   const sub = h("div", { class: "muted small" });
   const statusSlot = h("span");
+  const updateSlot = h("span");
   const boostSlot = h("span");
   const body = h("div", { class: "stack", style: { gap: "20px" } });
   put(ctx.root, 
     h("div", { class: "page-head" },
       h("div", { class: "titles" },
         h("a", { class: "crumb", href: "#/machines" }, icon("back"), "Machines"),
-        h("div", { class: "row" }, title, statusSlot),
+        h("div", { class: "row" }, title, statusSlot, updateSlot),
         sub),
       boostSlot),
     tabs(tabsAvail, active, (t) => { history.replaceState(null, "", `#/m/${id}/${t}`); renderTab(t); }),
@@ -51,6 +53,13 @@ export async function render(ctx, [id, tab]) {
       host.uptime_s != null && `allumé depuis ${duration(host.uptime_s)}`, `contact ${ago(a.last_seen)}`].filter(Boolean).join(" · ");
   };
   header(agent);
+  // Pastille « mise à jour dispo » (propriétaire / admin) : mène à Réglages → Version de l'agent.
+  if (control) latestAgent().then((latest) => {
+    const ver = agent.last_data?.agent_version;
+    if (!needsUpdate(ver, latest)) return;
+    const pill = h("a", { class: "badge warn", href: `#/m/${id}/settings`, title: `v${ver} installée`, text: `Mise à jour v${latest.version} dispo` });
+    updateSlot.replaceChildren(pill);
+  });
 
   let tabCtx = null;
   async function renderTab(t) {

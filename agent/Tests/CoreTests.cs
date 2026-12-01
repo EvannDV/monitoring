@@ -344,3 +344,36 @@ public class BenchmarkTests
         Assert.True(MemoryBenchmark.CopyBandwidth(64, 2) > 0);
     }
 }
+
+public class AgentVersionTests
+{
+    [Fact]
+    public void Tags_and_comparison()
+    {
+        Assert.Equal(new Version(2, 4, 0), AgentVersion.FromTag("agent-v2.4.0"));
+        Assert.Equal(new Version(2, 4, 0), AgentVersion.FromTag("agent-v2.4"));
+        Assert.Null(AgentVersion.FromTag("v2.4.0"));
+        Assert.Null(AgentVersion.FromTag("agent-vlatest"));
+        Assert.True(AgentVersion.IsNewer(new Version(2, 4, 0), new Version(2, 3, 0, 0)));
+        Assert.False(AgentVersion.IsNewer(new Version(2, 3, 0), new Version(2, 3, 0, 0)));
+        Assert.False(AgentVersion.IsNewer(new Version(2, 2, 9), new Version(2, 3, 0)));
+    }
+
+    [Fact]
+    public void Only_trusted_release_urls()
+    {
+        const string repo = "EvannDV/monitoring";
+        Assert.True(AgentVersion.IsTrustedAssetUrl("https://github.com/EvannDV/monitoring/releases/download/agent-v2.4.0/PcMonitorAgent.exe", repo, "agent-v2.4.0", "PcMonitorAgent.exe"));
+        Assert.False(AgentVersion.IsTrustedAssetUrl("https://evil.com/EvannDV/monitoring/releases/download/agent-v2.4.0/PcMonitorAgent.exe", repo, "agent-v2.4.0", "PcMonitorAgent.exe"));
+        Assert.False(AgentVersion.IsTrustedAssetUrl("https://github.com/Pirate/monitoring/releases/download/agent-v2.4.0/PcMonitorAgent.exe", repo, "agent-v2.4.0", "PcMonitorAgent.exe"));
+        Assert.False(AgentVersion.IsTrustedAssetUrl("http://github.com/EvannDV/monitoring/releases/download/agent-v2.4.0/PcMonitorAgent.exe", repo, "agent-v2.4.0", "PcMonitorAgent.exe"));
+        Assert.False(AgentVersion.IsTrustedAssetUrl("https://github.com/EvannDV/monitoring/releases/download/agent-v2.4.0/../x/PcMonitorAgent.exe", repo, "agent-v2.4.0", "PcMonitorAgent.exe"));
+    }
+
+    [Fact]
+    public void Sha_file()
+    {
+        Assert.Equal(new string('a', 64), AgentVersion.ParseSha256File(new string('A', 64) + "  PcMonitorAgent.exe\r\n"));
+        Assert.Null(AgentVersion.ParseSha256File("pas un hash"));
+    }
+}

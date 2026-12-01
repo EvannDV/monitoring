@@ -2,6 +2,7 @@
 import { h, put, icon, fmt, ago, dateOnly, bytes } from "../ui.js";
 import { sb, q, rpc } from "../supa.js";
 import { avatar } from "../social.js";
+import { latestAgent, cmpVersion } from "../updates.js";
 
 export async function render(ctx) {
   const list = h("div", { class: "stack" });
@@ -12,14 +13,15 @@ export async function render(ctx) {
     summary, list);
 
   ctx.poll(async () => {
-    const [agents, board, crashes] = await Promise.all([
+    const [agents, board, crashes, latest] = await Promise.all([
       q(sb.from("agents").select("id,name,owner_id,revoked,last_seen,summary:last_data->summary,disks:last_data->disks,ver:last_data->>agent_version," +
         "drivers:inventory->drivers,remote:inventory->remote_actions,drv_allowed:inventory->driver_updates,driver_updates,features:last_data->features").order("name")),
       rpc("social_board"),
       q(sb.from("alerts").select("agent_id,kind,title,ts,severity").in("kind", ["crash", "offline", "temp_critical", "throttling"]).gt("ts", new Date(Date.now() - 7 * 864e5).toISOString()).limit(500)),
+      latestAgent(),
     ]);
     const owners = new Map(board.map((u) => [u.id, u]));
-    const newestAgent = agents.map((a) => a.ver).filter(Boolean).sort((x, y) => y.localeCompare(x, undefined, { numeric: true }))[0];
+    const newestAgent = latest?.version || agents.map((a) => a.ver).filter(Boolean).sort((x, y) => cmpVersion(y, x))[0];
     const issues = [];
     const add = (sev, a, title, detail, href) => issues.push({ sev, a, title, detail, href: href || `#/m/${a.id}` });
 
@@ -38,7 +40,7 @@ export async function render(ctx) {
       if (gpu?.date && Date.now() - new Date(gpu.date) > 270 * 864e5) add(1, a, "Pilote GPU ancien", `${gpu.friendly || gpu.version} du ${dateOnly(gpu.date)}.`, `#/m/${a.id}/care`);
       const wu = Array.isArray(a.driver_updates) ? a.driver_updates.length : 0;
       if (wu) add(1, a, `${wu} pilote(s) disponible(s) via Windows Update`, (a.driver_updates || []).slice(0, 3).map((u) => u.title).join(" · ") + (a.drv_allowed ? "" : " — installation à distance non autorisée sur ce PC"), `#/m/${a.id}/care`);
-      if (newestAgent && a.ver && a.ver !== newestAgent) add(1, a, `Agent v${a.ver} pas à jour`, `La dernière version du parc est v${newestAgent}.`);
+      if (newestAgent && a.ver && cmpVersion(newestAgent, a.ver) > 0) add(1, a, `Agent v${a.ver} pas à jour`, a.features?.auto_update ? `v${newestAgent} disponible : il se mettra à jour seul, ou tout de suite depuis Réglages → Version de l'agent (ou Déploiement pour tout le parc).` : `v${newestAgent} disponible. Cet agent ne se met pas à jour seul : dernière installation manuelle à faire.`, `#/m/${a.id}/settings`);
       if (a.features && a.features.presentmon !== "actif" && online) add(1, a, "FPS non mesurés", `PresentMon : ${a.features.presentmon || "absent"}.`);
       const crash = crashes.filter((c) => c.agent_id === a.id && c.kind === "crash");
       if (crash.length) add(3, a, `${crash.length} plantage(s) cette semaine`, crash.slice(0, 2).map((c) => c.title).join(" · "), "#/alerts");
