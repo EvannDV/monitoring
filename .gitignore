@@ -1,0 +1,9 @@
+agent/bin/
+agent/obj/
+out/
+*.user
+.vs/
+.vscode/
+.env
+supabase/.temp/
+supabase/.branches/

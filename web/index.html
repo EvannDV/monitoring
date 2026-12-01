@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    Politique de sécurité stricte : aucun script inline, aucun script tiers,
+    connexions réseau limitées à Supabase. (GitHub Pages ne permet pas d'envoyer
+    d'en-têtes HTTP : la CSP est donc posée ici.)
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>PC Monitor</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="vendor/supabase-2.120.0.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/charts.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body class="booting">
+
+  <!-- ======================================================= Authentification -->
+  <main id="view-auth" class="auth" hidden>
+    <div class="auth-card">
+      <div class="brand"><span class="brand-dot"></span> PC Monitor</div>
+
+      <form id="form-login" class="stack" hidden novalidate>
+        <h1>Connexion</h1>
+        <label>Adresse e-mail <input type="email" name="email" autocomplete="username" required></label>
+        <label>Mot de passe <input type="password" name="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn primary">Se connecter</button>
+      </form>
+
+      <form id="form-enroll" class="stack" hidden novalidate>
+        <h1>Activer la double authentification</h1>
+        <p class="muted">L'A2F est obligatoire. Scannez ce QR code avec une application d'authentification
+          (Google Authenticator, Microsoft Authenticator, Aegis, 1Password, Bitwarden…), puis saisissez le code à 6 chiffres.</p>
+        <div class="qr"><img id="enroll-qr" alt="QR code A2F" width="200" height="200"></div>
+        <details class="muted small"><summary>Saisie manuelle de la clé</summary><code id="enroll-secret" class="secret"></code></details>
+        <label>Code à 6 chiffres <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button type="submit" class="btn primary">Valider</button>
+        <button type="button" class="btn ghost" data-action="logout">Annuler</button>
+      </form>
+
+      <form id="form-mfa" class="stack" hidden novalidate>
+        <h1>Vérification en deux étapes</h1>
+        <p class="muted">Saisissez le code de votre application d'authentification.</p>
+        <label>Code à 6 chiffres <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button type="submit" class="btn primary">Vérifier</button>
+        <button type="button" class="btn ghost" data-action="logout">Se déconnecter</button>
+      </form>
+
+      <form id="form-password" class="stack" hidden novalidate>
+        <h1>Nouveau mot de passe</h1>
+        <p class="muted">Votre mot de passe est provisoire. Choisissez-en un nouveau (12 caractères minimum, avec majuscule, minuscule, chiffre et symbole).</p>
+        <label>Nouveau mot de passe <input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+        <label>Confirmation <input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label>
+        <button type="submit" class="btn primary">Enregistrer</button>
+      </form>
+
+      <p id="auth-error" class="error" role="alert" hidden></p>
+    </div>
+  </main>
+
+  <!-- ======================================================= Application -->
+  <div id="view-app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-dot"></span> PC Monitor</div>
+      <nav class="tabs" aria-label="Navigation principale">
+        <a href="#/" data-nav="machines">Machines</a>
+        <a href="#/admin" data-nav="admin" class="admin-only" hidden>Administration</a>
+      </nav>
+      <div class="topbar-right">
+        <button type="button" class="btn ghost icon" id="theme-toggle" title="Changer de thème" aria-label="Changer de thème"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
+        <span id="me-email" class="muted small"></span>
+        <button type="button" class="btn ghost" data-action="logout">Déconnexion</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Liste des machines -->
+      <section id="page-machines" hidden>
+        <div class="page-head">
+          <h1>Machines</h1>
+          <span id="machines-updated" class="muted small"></span>
+        </div>
+        <div id="machines-grid" class="grid"></div>
+        <p id="machines-empty" class="empty" hidden>Aucune machine visible. Un administrateur doit créer un agent ou vous en donner l'accès.</p>
+      </section>
+
+      <!-- Détail d'une machine -->
+      <section id="page-machine" hidden>
+        <div class="page-head">
+          <div>
+            <a href="#/" class="muted small">← Machines</a>
+            <h1 id="m-name"></h1>
+            <div id="m-sub" class="muted small"></div>
+          </div>
+          <div class="range" role="group" aria-label="Période">
+            <button type="button" data-range="15">15 min</button>
+            <button type="button" data-range="60">1 h</button>
+            <button type="button" data-range="360">6 h</button>
+            <button type="button" data-range="1440">24 h</button>
+            <button type="button" data-range="10080">7 j</button>
+          </div>
+        </div>
+        <div id="m-tiles" class="tiles"></div>
+        <div class="charts">
+          <div class="card"><h2>Charge CPU</h2><div class="chart" id="chart-cpu"></div></div>
+          <div class="card"><h2>Températures</h2><div class="chart" id="chart-temp"></div></div>
+          <div class="card"><h2>Mémoire utilisée</h2><div class="chart" id="chart-ram"></div></div>
+          <div class="card"><h2>Charge GPU</h2><div class="chart" id="chart-gpu"></div></div>
+          <div class="card wide"><h2>Réseau</h2><div class="chart" id="chart-net"></div></div>
+        </div>
+        <div class="split">
+          <div class="card"><h2>Disques</h2><div id="m-disks"></div></div>
+          <div class="card"><h2>Processus les plus actifs</h2><div id="m-procs"></div></div>
+        </div>
+        <div class="card"><h2>Tous les capteurs</h2>
+          <input type="search" id="sensor-filter" placeholder="Filtrer (ex. fan, core, nvme…)" aria-label="Filtrer les capteurs">
+          <div id="m-sensors"></div>
+        </div>
+      </section>
+
+      <!-- Administration -->
+      <section id="page-admin" hidden>
+        <div class="page-head"><h1>Administration</h1></div>
+        <div class="subtabs" role="tablist">
+          <button type="button" data-admin-tab="users" class="active">Utilisateurs</button>
+          <button type="button" data-admin-tab="agents">Agents</button>
+          <button type="button" data-admin-tab="audit">Journal d'audit</button>
+        </div>
+
+        <div id="admin-users" class="admin-panel">
+          <form id="form-new-user" class="inline-form card" novalidate>
+            <h2>Créer un utilisateur</h2>
+            <label>E-mail <input type="email" name="email" required></label>
+            <label>Rôle
+              <select name="role"><option value="viewer">Lecteur</option><option value="admin">Administrateur</option></select>
+            </label>
+            <button type="submit" class="btn primary">Créer</button>
+          </form>
+          <div class="card"><div class="table-wrap"><table id="users-table">
+            <thead><tr><th>E-mail</th><th>Rôle</th><th>A2F</th><th>Dernière connexion</th><th>Statut</th><th>Machines</th><th></th></tr></thead>
+            <tbody></tbody></table></div></div>
+        </div>
+
+        <div id="admin-agents" class="admin-panel" hidden>
+          <form id="form-new-agent" class="inline-form card" novalidate>
+            <h2>Ajouter une machine</h2>
+            <label>Nom <input name="name" maxlength="64" required placeholder="ex. PC Bureau"></label>
+            <button type="submit" class="btn primary">Générer un token</button>
+          </form>
+          <div class="card"><div class="table-wrap"><table id="agents-table">
+            <thead><tr><th>Nom</th><th>Statut</th><th>Dernier contact</th><th>IP</th><th>Version</th><th></th></tr></thead>
+            <tbody></tbody></table></div></div>
+        </div>
+
+        <div id="admin-audit" class="admin-panel" hidden>
+          <div class="card"><div class="table-wrap"><table id="audit-table">
+            <thead><tr><th>Date</th><th>Auteur</th><th>Action</th><th>Détails</th></tr></thead>
+            <tbody></tbody></table></div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Boîte de dialogue générique (affichage unique des secrets, accès machines…) -->
+  <dialog id="dialog">
+    <form method="dialog" class="stack">
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-body"></div>
+      <div class="dialog-actions"><button class="btn primary" value="ok">Fermer</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
