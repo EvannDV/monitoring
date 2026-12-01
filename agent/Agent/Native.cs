@@ -226,3 +226,39 @@ public static class ProcessUtil
     [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr h);
     [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr h);
 }
+
+/// <summary>Vidage de la liste de mémoire « en veille » (comme ISLC / RAMMap).</summary>
+public static class MemoryTools
+{
+    public static bool PurgeStandbyList()
+    {
+        try
+        {
+            if (!EnablePrivilege("SeProfileSingleProcessPrivilege")) return false;
+            int cmd = 4; // MemoryPurgeStandbyList
+            return NtSetSystemInformation(80 /* SystemMemoryListInformation */, ref cmd, sizeof(int)) == 0;
+        }
+        catch { return false; }
+    }
+
+    private static bool EnablePrivilege(string name)
+    {
+        if (!OpenProcessToken(System.Diagnostics.Process.GetCurrentProcess().Handle, 0x20 | 0x8, out var token)) return false;
+        try
+        {
+            if (!LookupPrivilegeValue(null, name, out var luid)) return false;
+            var tp = new TOKEN_PRIVILEGES { Count = 1, Luid = luid, Attributes = 2 /* SE_PRIVILEGE_ENABLED */ };
+            return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero) && Marshal.GetLastWin32Error() == 0;
+        }
+        finally { CloseHandle(token); }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct TOKEN_PRIVILEGES { public uint Count; public long Luid; public uint Attributes; }
+
+    [DllImport("ntdll.dll")] private static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool LookupPrivilegeValue(string? system, string name, out long luid);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES state, int len, IntPtr prev, IntPtr retLen);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+}

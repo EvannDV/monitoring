@@ -8,7 +8,7 @@ namespace PcMonitorAgent;
 
 public static class Program
 {
-    public const string Version = "2.0.0";
+    public const string Version = "2.1.0";
     private const string ServiceName = "PcMonitorAgent";
     private const string DisplayName = "PC Monitor Agent";
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
@@ -92,7 +92,7 @@ public static class Program
             Utilisation :
               PcMonitorAgent.exe                 Assistant interactif (configuration + installation)
               PcMonitorAgent.exe setup --url https://xxx.supabase.co --key <clé publique> --token pcm_...
-                                       [--interval 2] [--no-processes] [--allow-remote]
+                                       [--interval 2] [--no-processes] [--allow-remote] [--allow-drivers]
               PcMonitorAgent.exe install         Installe et démarre le service + l'overlay
               PcMonitorAgent.exe uninstall       Supprime le service et l'overlay
               PcMonitorAgent.exe test            Affiche une mesure (JSON) sans rien envoyer
@@ -100,8 +100,9 @@ public static class Program
               PcMonitorAgent.exe status          État du service
               PcMonitorAgent.exe overlay         Overlay en jeu (lancé automatiquement à l'ouverture de session)
 
-            --allow-remote autorise les actions demandées depuis le panneau (benchmark, mode jeu,
-            installation Steam). Sans cette option, l'agent ne fait qu'envoyer des mesures.
+            --allow-remote autorise les actions demandées depuis le panneau (Boost, benchmark, mode jeu,
+            installation Steam). --allow-drivers autorise l'installation de pilotes Windows Update.
+            Sans ces options, l'agent ne fait qu'envoyer des mesures.
             """);
         return 0;
     }
@@ -114,8 +115,12 @@ public static class Program
         var token = AskSecret("Token de l'agent (pcm_..., généré dans le panneau) : ");
         Console.WriteLine("\nActions à distance : permettre au panneau de lancer un benchmark, d'activer le mode jeu");
         Console.WriteLine("ou de demander une installation Steam sur ce PC (aucune autre commande n'existe).");
-        var remote = Ask("Autoriser ces actions ? (o/N) : ").Trim().ToLowerInvariant() is "o" or "oui" or "y" or "yes";
+        var remote = Ask("Autoriser ces actions (dont le bouton Boost) ? (o/N) : ").Trim().ToLowerInvariant() is "o" or "oui" or "y" or "yes";
+        Console.WriteLine("\nPilotes : permettre d'installer depuis le panneau les pilotes proposés par Windows Update");
+        Console.WriteLine("(uniquement des pilotes signés Microsoft pour ce PC, jamais de redémarrage forcé).");
+        var drivers = Ask("Autoriser ? (o/N) : ").Trim().ToLowerInvariant() is "o" or "oui" or "y" or "yes";
         var cfg = BuildConfig(url, key, token, 2, true, remote);
+        cfg.AllowDriverUpdates = drivers;
         cfg.Save();
         Console.WriteLine($"\nConfiguration enregistrée (token chiffré) dans {AgentConfig.FilePath}");
         Install();
@@ -128,6 +133,7 @@ public static class Program
         var interval = o.TryGetValue("interval", out var i) && int.TryParse(i, out var n) ? n : 2;
         var cfg = BuildConfig(Get(o, "url").TrimEnd('/'), Get(o, "key"), Get(o, "token"), interval,
                               !o.ContainsKey("no-processes"), o.ContainsKey("allow-remote"));
+        cfg.AllowDriverUpdates = o.ContainsKey("allow-drivers");
         cfg.Save();
         Console.WriteLine($"Configuration enregistrée (token chiffré DPAPI) : {AgentConfig.FilePath}");
         return 0;

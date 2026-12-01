@@ -36,6 +36,8 @@ public sealed class Worker : BackgroundService
         using var rgb = new RgbController(_log);
         using var overlay = new OverlayBroadcaster(_log);
         var commandsBusy = 0;
+        var driversBusy = 0;
+        DateTimeOffset? syncSince = null;
 
         // Démarrage
         _ = Task.Run(() => { try { inventory.ScanGames(); } catch (Exception ex) { _log.LogWarning("Inventaire : {M}", ex.Message); } }, ct);
@@ -52,6 +54,7 @@ public sealed class Worker : BackgroundService
         {
             net.SetGamePid(null);
             if (gameMode.Active && !gameMode.Manual) gameMode.Exit();
+            else if (gameMode.Boost) gameMode.Exit();   // le Boost se termine avec la partie
             _state.LastPlayed[s.Game.Key] = DateTimeOffset.UtcNow;
             _state.Save();
             var report = FrameMonitor.BuildSessionReport(s, inventory.GpuDriverFriendly);
@@ -67,7 +70,8 @@ public sealed class Worker : BackgroundService
 
         var interval = TimeSpan.FromSeconds(_cfg.IntervalSeconds);
         DateTime nextSync = DateTime.MinValue, nextInventory = DateTime.UtcNow.AddSeconds(45), nextSensors = DateTime.MinValue,
-                 nextSteam = DateTime.UtcNow.AddSeconds(60), nextRescan = DateTime.UtcNow.AddHours(6);
+                 nextSteam = DateTime.UtcNow.AddSeconds(60), nextRescan = DateTime.UtcNow.AddHours(6),
+                 nextDrivers = DateTime.UtcNow.AddMinutes(10);
         int failures = 0;
         _log.LogInformation("Agent {V} démarré (actions à distance : {R}).", Program.Version, _cfg.AllowRemoteActions ? "autorisées" : "refusées");
 
@@ -106,11 +110,13 @@ public sealed class Worker : BackgroundService
                 payload["game"] = game;
                 payload["network"] = net.ToJson(PidName);
                 payload["game_mode"] = gameMode.ToJson();
+                payload["presence"] = new JsonObject { ["idle_s"] = overlay.IdleSeconds };
                 payload["rgb"] = rgb.ToJson();
                 payload["features"] = new JsonObject
                 {
                     ["presentmon"] = frames.PresentMonStatus,
                     ["remote_actions"] = _cfg.AllowRemoteActions,
+                    ["driver_updates"] = _cfg.AllowDriverUpdates,
                     ["overlay_clients"] = overlay.Clients,
                 };
 
@@ -136,8 +142,12 @@ public sealed class Worker : BackgroundService
                 // ---------------- synchronisation : politique + commandes
                 if (now >= nextSync)
                 {
-                    nextSync = now.AddSeconds(20);
-                    var sync = await api.Sync(ct);
+                    nextSync = now.AddSeconds(10);
+                    var sync = await api.Sync(syncSince, ct);
+                    if (sync?["server_time"]?.GetValue<string>() is string st && DateTimeOffset.TryParse(st, out var stv)) syncSince = stv;
+                    if (sync?["notify"] is JsonArray notes)
+                        foreach (var n in notes.OfType<JsonObject>().Take(5))
+                            overlay.Broadcast(new JsonObject { ["type"] = "notify", ["title"] = n["title"]?.DeepClone(), ["body"] = n["body"]?.DeepClone() });
                     _policy = Policy.From(sync?["policy"]);
                     net.Targets = _policy.PingTargets;
                     if (sync?["commands"] is JsonArray cmds && cmds.Count > 0 && Interlocked.Exchange(ref commandsBusy, 1) == 0)
@@ -153,6 +163,18 @@ public sealed class Worker : BackgroundService
 
                 // ---------------- tâches lentes
                 if (now >= nextSteam) { nextSteam = now.AddSeconds(60); inventory.CheckSteamDownloads(); }
+                // Boost / mode jeu manuel : jamais plus de 4 h sans partie.
+                if (gameMode.Active && gameMode.Manual && frames.Current is null && gameMode.Since < now.AddHours(-4)) gameMode.Exit();
+                if (now >= nextDrivers && Interlocked.Exchange(ref driversBusy, 1) == 0)
+                {
+                    nextDrivers = now.AddHours(12);
+                    _ = Task.Run(async () =>
+                    {
+                        try { await api.Report("driver_updates", new JsonObject { ["updates"] = DriverUpdater.Scan() }, ct); }
+                        catch (Exception ex) { _log.LogDebug("Windows Update : {M}", ex.Message); }
+                        finally { Interlocked.Exchange(ref driversBusy, 0); }
+                    }, ct);
+                }
                 if (now >= nextRescan) { nextRescan = now.AddHours(6); _ = Task.Run(inventory.ScanGames, ct); }
                 if (now >= nextInventory)
                 {
@@ -257,10 +279,18 @@ public sealed class Worker : BackgroundService
         long id = c["id"]?.GetValue<long>() ?? 0;
         var kind = c["kind"]?.GetValue<string>() ?? "";
         var result = new JsonObject { ["id"] = id };
-        if (!_cfg.AllowRemoteActions)
+        string? refusal = kind switch
+        {
+            "driver_scan" => null,
+            "driver_install" when !_cfg.AllowDriverUpdates => "Installation de pilotes à distance désactivée sur ce PC (PcMonitorAgent.exe setup … --allow-drivers).",
+            "driver_install" => null,
+            _ when !_cfg.AllowRemoteActions => "Actions à distance désactivées sur ce PC (PcMonitorAgent.exe setup … --allow-remote).",
+            _ => null,
+        };
+        if (refusal is not null)
         {
             result["ok"] = false; result["status"] = "rejected";
-            result["result"] = new JsonObject { ["error"] = "Actions à distance désactivées sur ce PC (PcMonitorAgent.exe setup --allow-remote)." };
+            result["result"] = new JsonObject { ["error"] = refusal };
             await api.Report("command_result", result, ct);
             return;
         }
@@ -273,6 +303,7 @@ public sealed class Worker : BackgroundService
                 case "run_benchmark":
                     if (frames.Current is not null) throw new InvalidOperationException("Une partie est en cours : benchmark reporté.");
                     r = await Task.Run(() => BenchmarkRunner.Run(ct), ct);
+                    if (c["args"]?["challenge_id"] is JsonNode ch) r["challenge_id"] = ch.DeepClone();
                     await api.Report("benchmark", r, ct);
                     break;
                 case "net_speedtest":
@@ -282,6 +313,33 @@ public sealed class Worker : BackgroundService
                 case "game_mode_on":
                     gameMode.Enter(_policy, frames.Current?.Game.Pid, manual: true);
                     r = gameMode.ToJson();
+                    break;
+                case "boost_on":
+                    gameMode.Enter(_policy, frames.Current?.Game.Pid, manual: true, boost: true);
+                    r = gameMode.ToJson();
+                    break;
+                case "boost_off":
+                    gameMode.Exit();
+                    r = gameMode.ToJson();
+                    break;
+                case "driver_scan":
+                    var found = await Task.Run(DriverUpdater.Scan, ct);
+                    await api.Report("driver_updates", new JsonObject { ["updates"] = found.DeepClone() }, ct);
+                    r = new JsonObject { ["available"] = found.Count };
+                    break;
+                case "driver_install":
+                    if (frames.Current is not null) throw new InvalidOperationException("Une partie est en cours : installation reportée (relance-la après la partie).");
+                    var ids = (c["args"]?["update_ids"] as JsonArray)?.Select(x => x?.GetValue<string>() ?? "")
+                              .Where(x => Guid.TryParse(x, out _)).Take(10).ToList() ?? new();
+                    if (ids.Count == 0) throw new ArgumentException("Aucune mise à jour valide");
+                    r = await Task.Run(() => DriverUpdater.Install(ids), ct);
+                    var okInstall = r["ok"]?.GetValue<bool>() == true;
+                    var reboot = r["reboot_required"]?.GetValue<bool>() == true;
+                    _events.Raise("driver_update", okInstall ? "info" : "warning",
+                        okInstall ? "Pilote(s) installé(s)" : "Échec de l'installation de pilote",
+                        string.Join(", ", (r["installed"] as JsonArray ?? new()).Select(x => x?["title"]?.GetValue<string>())) + (reboot ? " — redémarrage nécessaire." : ""));
+                    try { await api.Report("driver_updates", new JsonObject { ["updates"] = DriverUpdater.Scan() }, ct); } catch { }
+                    if (!okInstall) throw new InvalidOperationException("Windows Update a signalé un échec.");
                     break;
                 case "game_mode_off":
                     gameMode.Exit();

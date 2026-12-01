@@ -210,6 +210,7 @@ public sealed class Inventory
             ["v"] = 2,
             ["agent_version"] = Program.Version,
             ["remote_actions"] = Program.Config?.AllowRemoteActions ?? false,
+            ["driver_updates"] = Program.Config?.AllowDriverUpdates ?? false,
             ["presentmon"] = FrameMonitor.PresentMonPath() is not null,
             ["hardware"] = Hardware(),
             ["drivers"] = drivers,

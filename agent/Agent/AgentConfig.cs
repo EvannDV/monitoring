@@ -26,6 +26,12 @@ public sealed partial class AgentConfig
     /// </summary>
     public bool AllowRemoteActions { get; set; }
 
+    /// <summary>
+    /// Autorise l'installation à distance de pilotes proposés par Windows Update
+    /// (par le propriétaire du PC ou un admin, depuis le panneau). Désactivé par défaut.
+    /// </summary>
+    public bool AllowDriverUpdates { get; set; }
+
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("PcMonitorAgent/v1/token");
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 

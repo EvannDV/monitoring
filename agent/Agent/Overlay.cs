@@ -21,11 +21,53 @@ public sealed class OverlayBroadcaster : IDisposable
     private readonly object _lock = new();
     private readonly CancellationTokenSource _cts = new();
 
+    public const string PresencePipe = "PcMonitorAgent.Presence.v2";
+    private long _idleSeconds = -1;
+    private DateTime _presenceAt;
+
     public int Clients { get { lock (_lock) return _clients.Count; } }
+
+    /// <summary>Inactivité clavier/souris de l'utilisateur (secondes), null si inconnue.</summary>
+    public long? IdleSeconds => DateTime.UtcNow - _presenceAt < TimeSpan.FromSeconds(30) && _idleSeconds >= 0 ? _idleSeconds : null;
 
     public OverlayBroadcaster(ILogger log) => _log = log;
 
-    public void Start() => _ = Task.Run(AcceptLoop);
+    public void Start()
+    {
+        _ = Task.Run(AcceptLoop);
+        _ = Task.Run(PresenceLoop);
+    }
+
+    /// <summary>L'overlay (session utilisateur) envoie seulement un entier : les secondes d'inactivité.</summary>
+    private async Task PresenceLoop()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            try
+            {
+                using var p = NamedPipeServerStreamAcl.Create(PresencePipe, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous, 1024, 0, Security());
+                await p.WaitForConnectionAsync(_cts.Token);
+                using var reader = new StreamReader(p, Encoding.UTF8);
+                while (!_cts.IsCancellationRequested)
+                {
+                    var line = await reader.ReadLineAsync(_cts.Token);
+                    if (line is null) break;
+                    if (line.Length <= 12 && long.TryParse(line, out var idle) && idle is >= 0 and < 100_000_000)
+                    {
+                        _idleSeconds = idle;
+                        _presenceAt = DateTime.UtcNow;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                _log.LogDebug("Pipe présence : {M}", ex.Message);
+                try { await Task.Delay(2000, _cts.Token); } catch { break; }
+            }
+        }
+    }
 
     private static PipeSecurity Security()
     {
@@ -109,7 +151,53 @@ public sealed class OverlayForm : Form
         DoubleBuffered = true;
         _timer.Tick += (_, _) => Refresh_();
         _timer.Start();
+        _tray = new NotifyIcon
+        {
+            Icon = SafeIcon(), Text = "PC Monitor", Visible = true,
+            ContextMenuStrip = new ContextMenuStrip(),
+        };
+        _tray.ContextMenuStrip.Items.Add("Afficher / masquer l'overlay (Ctrl+Maj+F10)", null, (_, _) => { _userHidden = !_userHidden; Refresh_(); });
+        _tray.ContextMenuStrip.Items.Add("Quitter l'overlay", null, (_, _) => { _tray.Visible = false; Application.Exit(); });
         _ = Task.Run(PipeLoop);
+        _ = Task.Run(PresenceLoop);
+    }
+
+    private readonly NotifyIcon _tray;
+
+    private static Icon SafeIcon()
+    {
+        try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; }
+        catch { return SystemIcons.Application; }
+    }
+
+    /// <summary>Envoie l'inactivité de la session (GetLastInputInfo) au service toutes les 5 s.</summary>
+    private async Task PresenceLoop()
+    {
+        while (!IsDisposed)
+        {
+            try
+            {
+                using var pipe = new NamedPipeClientStream(".", OverlayBroadcaster.PresencePipe, PipeDirection.Out);
+                await pipe.ConnectAsync(5000);
+                using var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true };
+                while (!IsDisposed)
+                {
+                    var lii = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+                    long idle = GetLastInputInfo(ref lii) ? unchecked((uint)Environment.TickCount - lii.dwTime) / 1000 : 0;
+                    await writer.WriteLineAsync(idle.ToString());
+                    await Task.Delay(5000);
+                }
+            }
+            catch { await Task.Delay(5000); }
+        }
+    }
+
+    private void Notify(JsonNode? title, JsonNode? body)
+    {
+        string T(JsonNode? n, int max) { try { var v = n?.GetValue<string>() ?? ""; return v.Length > max ? v[..max] : v; } catch { return ""; } }
+        var t = T(title, 63); var b = T(body, 250);
+        if (t.Length == 0) return;
+        try { BeginInvoke(() => _tray.ShowBalloonTip(10000, t, b.Length > 0 ? b : " ", ToolTipIcon.Info)); } catch { }
     }
 
     protected override CreateParams CreateParams
@@ -158,6 +246,7 @@ public sealed class OverlayForm : Form
                     var type = o["type"]?.GetValue<string>();
                     if (type == "stats") { _data = o; _dataAt = DateTime.UtcNow; }
                     else if (type == "steam_install") OpenSteamInstall(o["appid"]);
+                    else if (type == "notify") Notify(o["title"], o["body"]);
                 }
             }
             catch { await Task.Delay(3000); }
@@ -242,7 +331,7 @@ public sealed class OverlayForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _timer.Dispose(); _big.Dispose(); _small.Dispose(); _label.Dispose(); }
+        if (disposing) { _timer.Dispose(); _big.Dispose(); _small.Dispose(); _label.Dispose(); _tray.Visible = false; _tray.Dispose(); }
         try { UnregisterHotKey(Handle, HotkeyId); } catch { }
         base.Dispose(disposing);
     }
@@ -250,4 +339,7 @@ public sealed class OverlayForm : Form
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+
+    [StructLayout(LayoutKind.Sequential)] private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 }

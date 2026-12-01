@@ -33,8 +33,8 @@ public sealed class SupabaseApi : IDisposable
     public Task<JsonNode?> Ingest(JsonObject payload, CancellationToken ct) =>
         Call("ingest_metrics", new JsonObject { ["p_token"] = _token, ["p_data"] = payload }, ct);
 
-    public Task<JsonNode?> Sync(CancellationToken ct) =>
-        Call("agent_sync", new JsonObject { ["p_token"] = _token }, ct);
+    public Task<JsonNode?> Sync(DateTimeOffset? since, CancellationToken ct) =>
+        Call("agent_sync", new JsonObject { ["p_token"] = _token, ["p_since"] = since?.ToString("O") }, ct);
 
     public Task<JsonNode?> Report(string kind, JsonObject payload, CancellationToken ct) =>
         Call("agent_report", new JsonObject { ["p_token"] = _token, ["p_kind"] = kind, ["p_payload"] = payload }, ct);

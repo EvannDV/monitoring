@@ -28,6 +28,17 @@ public sealed partial class GameMode : IDisposable
     private string? _previousScheme;
     private readonly object _lock = new();
 
+    // Applis de synchronisation / mise à jour mises en pause par le Boost (en plus de la politique).
+    private static readonly string[] BoostBackground =
+    {
+        "OneDrive", "Dropbox", "GoogleDriveFS", "iCloudDrive", "iCloudServices", "MEGAsync", "pCloud",
+        "Teams", "ms-teams", "AdobeARM", "AdobeCollabSync", "CCXProcess", "CCLibrary",
+    };
+
+    private int? _priorityPid;
+    public bool Boost { get; private set; }
+    public JsonObject? LastBoostReport { get; private set; }
+
     public bool Active { get; private set; }
     public DateTime? Since { get; private set; }
     public bool Manual { get; private set; }
@@ -37,15 +48,17 @@ public sealed partial class GameMode : IDisposable
     [GeneratedRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")]
     private static partial Regex GuidRe();
 
-    public void Enter(Policy p, int? gamePid, bool manual)
+    public void Enter(Policy p, int? gamePid, bool manual, bool boost = false)
     {
         lock (_lock)
         {
-            if (Active) return;
-            Active = true; Manual = manual; Since = DateTime.UtcNow;
+            if (Active && (!boost || Boost)) return;
+            if (Active && boost) ExitLocked();
+            Active = true; Manual = manual; Since = DateTime.UtcNow; Boost = boost;
             var done = new List<string>();
+            var memBefore = Collector.MemoryStatus()?.ullAvailPhys;
 
-            if (p.GameModePowerPlan)
+            if (p.GameModePowerPlan || boost)
             {
                 try
                 {
@@ -60,7 +73,9 @@ public sealed partial class GameMode : IDisposable
                 catch (Exception ex) { _log.LogDebug("powercfg : {M}", ex.Message); }
             }
 
-            foreach (var name in p.Suspend.Select(Norm).Where(Allowed))
+            var toSuspend = p.Suspend.Select(Norm);
+            if (boost) toSuspend = toSuspend.Concat(BoostBackground);
+            foreach (var name in toSuspend.Distinct(StringComparer.OrdinalIgnoreCase).Where(Allowed))
             {
                 foreach (var proc in Process.GetProcessesByName(name))
                 {
@@ -87,17 +102,54 @@ public sealed partial class GameMode : IDisposable
             }
             if (closed.Count > 0) done.Add("fermé : " + string.Join(", ", closed));
 
-            _log.LogInformation("Mode jeu activé ({Done})", string.Join(" ; ", done));
-            if (done.Count > 0)
+            if (boost)
+            {
+                // Libère la mémoire « en veille » (cache) pour laisser le maximum de RAM au jeu.
+                if (MemoryTools.PurgeStandbyList())
+                {
+                    var after = Collector.MemoryStatus()?.ullAvailPhys;
+                    if (memBefore is ulong b && after is ulong a && a > b) done.Add($"{(a - b) / (1024 * 1024)} Mo de RAM libérés");
+                    else done.Add("cache mémoire vidé");
+                }
+                // Priorité « au-dessus de la normale » pour le jeu (jamais « temps réel »).
+                if (gamePid is int gp)
+                {
+                    try
+                    {
+                        using var gproc = Process.GetProcessById(gp);
+                        gproc.PriorityClass = ProcessPriorityClass.AboveNormal;
+                        _priorityPid = gp;
+                        done.Add("priorité du jeu augmentée");
+                    }
+                    catch { }
+                }
+                LastBoostReport = new JsonObject
+                {
+                    ["at"] = DateTime.UtcNow.ToString("O"),
+                    ["actions"] = new JsonArray(done.Select(d => (JsonNode)d).ToArray()),
+                };
+            }
+
+            _log.LogInformation("{Mode} activé ({Done})", boost ? "Boost" : "Mode jeu", string.Join(" ; ", done));
+            if (done.Count > 0 && !boost)
                 _events.Raise("game_mode", "info", "Mode jeu activé", string.Join(" · ", done));
         }
     }
 
     public void Exit()
     {
-        lock (_lock)
+        lock (_lock) ExitLocked();
+    }
+
+    private void ExitLocked()
+    {
         {
             if (!Active) return;
+            if (_priorityPid is int pp)
+            {
+                try { using var gp = Process.GetProcessById(pp); gp.PriorityClass = ProcessPriorityClass.Normal; } catch { }
+                _priorityPid = null;
+            }
             foreach (var pid in _suspended) ProcessUtil.Resume(pid);
             _suspended.Clear();
             _suspendedNames.Clear();
@@ -106,7 +158,7 @@ public sealed partial class GameMode : IDisposable
                 try { ProcessUtil.Run("powercfg", "/setactive " + _previousScheme); } catch { }
                 _previousScheme = null;
             }
-            Active = false; Manual = false; Since = null;
+            Active = false; Manual = false; Since = null; Boost = false;
             _log.LogInformation("Mode jeu désactivé, état restauré.");
         }
     }
@@ -124,6 +176,8 @@ public sealed partial class GameMode : IDisposable
     {
         ["active"] = Active,
         ["manual"] = Manual,
+        ["boost"] = Boost,
+        ["boost_report"] = LastBoostReport?.DeepClone(),
         ["since"] = Since?.ToString("O"),
         ["suspended"] = new JsonArray(_suspendedNames.Select(n => (JsonNode)n).ToArray()),
         ["power_plan_changed"] = _previousScheme is not null,
