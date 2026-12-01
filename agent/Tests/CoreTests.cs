@@ -377,3 +377,14 @@ public class AgentVersionTests
         Assert.Null(AgentVersion.ParseSha256File("pas un hash"));
     }
 }
+
+public class NotGameTests
+{
+    [Fact]
+    public void Known_apps_are_not_games()
+    {
+        Assert.True(GameDetector.IsNotGame("chrome"));
+        Assert.True(GameDetector.IsNotGame("explorer.exe"));
+        Assert.False(GameDetector.IsNotGame("RocketLeague"));
+    }
+}

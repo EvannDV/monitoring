@@ -136,7 +136,8 @@ public sealed class Worker : BackgroundService
 
                 // ---------------- overlay local (avant l'envoi : aucune dépendance réseau)
                 if (overlay.Clients > 0)
-                    overlay.Broadcast(new JsonObject { ["type"] = "stats", ["summary"] = summary.DeepClone(), ["game"] = game?.DeepClone(), ["boost"] = boost.Active });
+                    overlay.Broadcast(new JsonObject { ["type"] = "stats", ["summary"] = summary.DeepClone(), ["game"] = game?.DeepClone(), ["boost"] = boost.Active,
+                                                       ["presentmon"] = frames.PresentMonStatus, ["agent_version"] = Program.Version });
 
                 // ---------------- envoi
                 await api.Ingest(payload, ct);

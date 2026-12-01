@@ -37,6 +37,9 @@ public sealed class GameDetector
 
     public GameDetector(Func<IReadOnlyList<InstalledGame>> library) => _library = library;
 
+    /// <summary>Application connue qui n'est pas un jeu (navigateur, lecteur vidéo, lanceur…).</summary>
+    public static bool IsNotGame(string exe) => NotGames.Contains(Normalize(exe));
+
     public static string Normalize(string exe) =>
         exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe;
 

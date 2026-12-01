@@ -51,6 +51,12 @@ public sealed class OverlayForm : Form
     private JsonObject? _data;
     private DateTime _dataAt;
     private bool _shown;
+    // Détection locale (sans PresentMon) : appli plein écran au premier plan depuis quelques secondes.
+    private int _fgPid;
+    private string _fgName = "";
+    private bool _fgFull;
+    private DateTime _fgFullSince = DateTime.MaxValue;
+    private string _showReason = "";
 
     // Palette
     private static readonly Color Ink = Color.FromArgb(240, 244, 255);
@@ -133,6 +139,7 @@ public sealed class OverlayForm : Form
         menu.Items.Add(pos);
         menu.Items.Add(size);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Diagnostic (overlay invisible ?)", null, (_, _) => ShowDiagnostic());
         menu.Items.Add("Quitter l'overlay", null, (_, _) => { _tray.Visible = false; Application.Exit(); });
         return menu;
     }
@@ -199,6 +206,45 @@ public sealed class OverlayForm : Form
         }
     }
 
+    private void UpdateForeground()
+    {
+        var (pid, full) = ForegroundInfo();
+        if (pid != _fgPid)
+        {
+            _fgPid = pid;
+            _fgName = "";
+            if (pid > 0 && pid != Environment.ProcessId)
+                try { using var p = System.Diagnostics.Process.GetProcessById(pid); _fgName = p.ProcessName; } catch { }
+            _fgFullSince = DateTime.MaxValue;
+        }
+        if (full && !_fgFull) _fgFullSince = DateTime.UtcNow;
+        if (!full) _fgFullSince = DateTime.MaxValue;
+        _fgFull = full;
+    }
+
+    private void ShowDiagnostic()
+    {
+        var d = _data;
+        bool fresh = d is not null && DateTime.UtcNow - _dataAt < TimeSpan.FromSeconds(6);
+        var game = fresh ? d!["game"] as JsonObject : null;
+        var pm = fresh ? Str(d!["presentmon"]) : "";
+        var lines = new List<string>
+        {
+            "Service PC Monitor : " + (fresh ? "connecté (v" + Str(d!["agent_version"]) + ")" : "AUCUNE DONNÉE — le service est-il démarré ? (services.msc → PC Monitor Agent)"),
+            "Mesure des FPS (PresentMon) : " + (pm.Length > 0 ? pm : fresh ? "inconnu (agent ancien)" : "—"),
+            "Mode d'affichage : " + (_cfg.Mode switch { "always" => "toujours visible", "hidden" => "MASQUÉ (Ctrl+Maj+F10)", _ => "automatique (en jeu)" }),
+            "Jeu détecté par le service : " + (game is not null ? Str(game["name"]) + (Bool(game["exclusive"]) ? " — PLEIN ÉCRAN EXCLUSIF" : "") : "aucun"),
+            "Dernière fenêtre au premier plan : " + (_fgName.Length > 0 ? _fgName : "—") + (_fgFull ? " (plein écran)" : ""),
+            "État de l'overlay : " + (_shown ? "affiché" : "caché") + " — " + _showReason,
+            "",
+            "Si l'overlay reste invisible en jeu : dans les options vidéo du jeu, choisis « Sans bordure » / « Plein écran fenêtré » " +
+            "(Rocket League : Réglages → Vidéo → Mode d'affichage → Borderless). En plein écran exclusif, aucune fenêtre ne peut " +
+            "s'afficher par-dessus le jeu sans s'y injecter (ce que PC Monitor refuse de faire, pour ne pas risquer de ban anti-triche).",
+            "Vérifie aussi que « Désactiver les optimisations du plein écran » n'est PAS cochée (clic droit sur l'exe du jeu → Propriétés → Compatibilité).",
+        };
+        MessageBox.Show(string.Join(Environment.NewLine, lines), "PC Monitor — diagnostic de l'overlay", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
     private static (int pid, bool fullscreen) ForegroundInfo()
     {
         var hwnd = GetForegroundWindow();
@@ -240,12 +286,20 @@ public sealed class OverlayForm : Form
             Notify("Overlay invisible dans ce jeu",
                 $"{Str(game["name"])} est en plein écran exclusif. Passe-le en « plein écran fenêtré » ou « sans bordure » dans ses options graphiques pour voir l'overlay.");
 
+        UpdateForeground();
+        // Plein écran local : affiché même si le service n'a pas (encore) reconnu le jeu
+        // (PresentMon absent, jeu hors bibliothèque, moins de 10 s de jeu…).
+        bool localGame = _fgFull && DateTime.UtcNow - _fgFullSince > TimeSpan.FromSeconds(4)
+                         && _fgName.Length > 0 && !PcMonitor.Core.GameDetector.IsNotGame(_fgName);
         bool show = _cfg.Mode switch
         {
             "always" => fresh,
             "hidden" => false,
-            _ => game is not null,
+            _ => fresh && (game is not null || localGame),
         };
+        _showReason = !fresh ? "pas de données du service" : _cfg.Mode == "hidden" ? "masqué (Ctrl+Maj+F10 pour le réafficher)"
+            : _cfg.Mode == "always" ? "toujours visible" : game is not null ? "jeu détecté : " + Str(game["name"])
+            : localGame ? "plein écran détecté : " + _fgName : "aucun jeu ni appli plein écran au premier plan";
         if (!show)
         {
             if (_shown) { Hide(); _shown = false; }
