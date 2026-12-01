@@ -7,3 +7,6 @@ out/
 .env
 supabase/.temp/
 supabase/.branches/
+agent/Agent/tools/
+agent/**/bin/
+agent/**/obj/

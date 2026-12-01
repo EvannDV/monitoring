@@ -17,8 +17,14 @@ public sealed partial class AgentConfig
     public string SupabaseUrl { get; set; } = "";
     public string PublicKey { get; set; } = "";
     public string EncryptedToken { get; set; } = "";
-    public int IntervalSeconds { get; set; } = 5;
+    public int IntervalSeconds { get; set; } = 2;
     public bool SendProcesses { get; set; } = true;
+
+    /// <summary>
+    /// Autorise les actions demandées depuis le panneau (benchmark, mode jeu, installation Steam…).
+    /// Désactivé par défaut : c'est le propriétaire du PC qui décide, localement.
+    /// </summary>
+    public bool AllowRemoteActions { get; set; }
 
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("PcMonitorAgent/v1/token");
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
@@ -54,7 +60,7 @@ public sealed partial class AgentConfig
         if (!IsValidUrl(SupabaseUrl)) throw new InvalidOperationException("URL Supabase invalide (https:// obligatoire).");
         if (string.IsNullOrWhiteSpace(PublicKey) || PublicKey.Length > 1024) throw new InvalidOperationException("Clé publique invalide.");
         if (string.IsNullOrEmpty(EncryptedToken)) throw new InvalidOperationException("Token manquant.");
-        IntervalSeconds = Math.Clamp(IntervalSeconds, 2, 300);
+        IntervalSeconds = Math.Clamp(IntervalSeconds, 1, 300);
     }
 
     public static AgentConfig Load()

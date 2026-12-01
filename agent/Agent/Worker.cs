@@ -1,0 +1,313 @@
+using System.Text.Json.Nodes;
+using PcMonitor.Core;
+
+namespace PcMonitorAgent;
+
+/// <summary>
+/// Orchestrateur : collecte toutes les ~2 s, synchronisation (politique + commandes) toutes les
+/// 20 s, inventaire toutes les 6 h. Connexions sortantes HTTPS uniquement.
+/// </summary>
+public sealed class Worker : BackgroundService
+{
+    private readonly ILogger<Worker> _log;
+    private readonly AgentConfig _cfg;
+    private readonly LocalState _state = LocalState.Load();
+    private readonly EventQueue _events = new();
+    private Policy _policy = new();
+
+    // Alertes soutenues (évitent de réagir à un simple pic).
+    private readonly SustainedCondition _cpuHot = new(TimeSpan.FromSeconds(20));
+    private readonly SustainedCondition _gpuHot = new(TimeSpan.FromSeconds(20));
+    private readonly SustainedCondition _ssdHot = new(TimeSpan.FromSeconds(60));
+    private readonly SustainedCondition _throttle = new(TimeSpan.FromSeconds(60));
+    private readonly SustainedCondition _netBad = new(TimeSpan.FromSeconds(30));
+    private readonly SustainedCondition _hog = new(TimeSpan.FromSeconds(30));
+
+    public Worker(ILogger<Worker> log, AgentConfig cfg) { _log = log; _cfg = cfg; }
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var api = new SupabaseApi(_cfg);
+        using var collector = new Collector();
+        var inventory = new Inventory(_log, _state, _events);
+        using var net = new NetworkMonitor(_log);
+        using var frames = new FrameMonitor(_log, () => inventory.Games);
+        using var gameMode = new GameMode(_log, _events);
+        using var rgb = new RgbController(_log);
+        using var overlay = new OverlayBroadcaster(_log);
+        var commandsBusy = 0;
+
+        // Démarrage
+        _ = Task.Run(() => { try { inventory.ScanGames(); } catch (Exception ex) { _log.LogWarning("Inventaire : {M}", ex.Message); } }, ct);
+        net.Start();
+        overlay.Start();
+        CrashDetector.Check(_state, _events, _log);
+
+        frames.GameStarted += s =>
+        {
+            net.SetGamePid(s.Game.Pid);
+            if (_policy.GameModeEnabled) gameMode.Enter(_policy, s.Game.Pid, manual: false);
+        };
+        frames.GameEnded += s =>
+        {
+            net.SetGamePid(null);
+            if (gameMode.Active && !gameMode.Manual) gameMode.Exit();
+            _state.LastPlayed[s.Game.Key] = DateTimeOffset.UtcNow;
+            _state.Save();
+            var report = FrameMonitor.BuildSessionReport(s, inventory.GpuDriverFriendly);
+            _ = Task.Run(async () =>
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    try { await api.Report("session", report, ct); return; }
+                    catch (Exception ex) { _log.LogWarning("Envoi de session : {M}", ex.Message); await Task.Delay(TimeSpan.FromSeconds(30 * (i + 1)), ct); }
+                }
+            }, ct);
+        };
+
+        var interval = TimeSpan.FromSeconds(_cfg.IntervalSeconds);
+        DateTime nextSync = DateTime.MinValue, nextInventory = DateTime.UtcNow.AddSeconds(45), nextSensors = DateTime.MinValue,
+                 nextSteam = DateTime.UtcNow.AddSeconds(60), nextRescan = DateTime.UtcNow.AddHours(6);
+        int failures = 0;
+        _log.LogInformation("Agent {V} démarré (actions à distance : {R}).", Program.Version, _cfg.AllowRemoteActions ? "autorisées" : "refusées");
+
+        while (!ct.IsCancellationRequested)
+        {
+            var delay = interval;
+            var now = DateTime.UtcNow;
+            try
+            {
+                // ---------------- collecte
+                bool sensors = now >= nextSensors;
+                if (sensors) nextSensors = now.AddSeconds(10);
+                var payload = collector.Collect(sensors, _policy.SendProcesses && _cfg.SendProcesses);
+                var hw = collector.Last;
+                net.Sample();
+                var gameStats = net.GameStats;
+                var pingNow = gameStats is { LossPct: < 100 } ? gameStats.AvgMs : net.InternetStats?.AvgMs;
+                frames.Tick(hw, pingNow, collector.LastProcesses, net.LastNetByPid);
+                rgb.Update(_policy, hw);
+
+                var pidNames = collector.LastProcesses.ToDictionary(p => p.Pid, p => p.Name);
+                string? PidName(int pid) => pidNames.TryGetValue(pid, out var n) ? n : null;
+
+                var summary = (JsonObject)payload["summary"]!;
+                summary["net_down"] = Math.Round(net.RxPerSec);
+                summary["net_up"] = Math.Round(net.TxPerSec);
+                summary["ping_ms"] = pingNow;
+                summary["jitter_ms"] = (gameStats is { LossPct: < 100 } ? gameStats : net.InternetStats)?.JitterMs;
+                summary["loss_pct"] = (gameStats is { LossPct: < 100 } ? gameStats : net.InternetStats)?.LossPct;
+                var game = frames.LiveJson();
+                summary["fps"] = game?["fps"]?.DeepClone();
+
+                payload["v"] = 2;
+                payload["agent_version"] = Program.Version;
+                payload["collected_at"] = now.ToString("O");
+                payload["game"] = game;
+                payload["network"] = net.ToJson(PidName);
+                payload["game_mode"] = gameMode.ToJson();
+                payload["rgb"] = rgb.ToJson();
+                payload["features"] = new JsonObject
+                {
+                    ["presentmon"] = frames.PresentMonStatus,
+                    ["remote_actions"] = _cfg.AllowRemoteActions,
+                    ["overlay_clients"] = overlay.Clients,
+                };
+
+                EvaluateAlerts(hw, net, frames, collector, now);
+
+                // ---------------- overlay local (avant l'envoi : aucune dépendance réseau)
+                if (overlay.Clients > 0)
+                    overlay.Broadcast(new JsonObject { ["type"] = "stats", ["summary"] = summary.DeepClone(), ["game"] = game?.DeepClone() });
+
+                // ---------------- envoi
+                await api.Ingest(payload, ct);
+                if (failures > 0) _log.LogInformation("Connexion rétablie.");
+                failures = 0;
+
+                // ---------------- événements en attente
+                for (int i = 0; i < 5 && _events.TryDequeue(out var ev); i++)
+                {
+                    try { await api.Report("event", ev, ct); }
+                    catch (ApiException ex) when (ex.Status < 500) { _log.LogWarning("Événement refusé : {M}", ex.Message); }
+                    catch { _events.Requeue(ev); break; }
+                }
+
+                // ---------------- synchronisation : politique + commandes
+                if (now >= nextSync)
+                {
+                    nextSync = now.AddSeconds(20);
+                    var sync = await api.Sync(ct);
+                    _policy = Policy.From(sync?["policy"]);
+                    net.Targets = _policy.PingTargets;
+                    if (sync?["commands"] is JsonArray cmds && cmds.Count > 0 && Interlocked.Exchange(ref commandsBusy, 1) == 0)
+                    {
+                        var list = cmds.OfType<JsonObject>().ToList();
+                        _ = Task.Run(async () =>
+                        {
+                            try { foreach (var c in list) await HandleCommand(c, api, frames, gameMode, inventory, overlay, ct); }
+                            finally { Interlocked.Exchange(ref commandsBusy, 0); }
+                        }, ct);
+                    }
+                }
+
+                // ---------------- tâches lentes
+                if (now >= nextSteam) { nextSteam = now.AddSeconds(60); inventory.CheckSteamDownloads(); }
+                if (now >= nextRescan) { nextRescan = now.AddHours(6); _ = Task.Run(inventory.ScanGames, ct); }
+                if (now >= nextInventory)
+                {
+                    nextInventory = now.AddHours(6);
+                    var inv = inventory.Build();
+                    await api.Report("inventory", inv, ct);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (ApiException ex) when (ex.InvalidToken)
+            {
+                _log.LogError("Token refusé (révoqué ou incorrect). Nouvel essai dans 5 min.");
+                delay = TimeSpan.FromMinutes(5);
+            }
+            catch (ApiException ex) when (ex.RateLimited) { }
+            catch (Exception ex)
+            {
+                failures++;
+                delay = TimeSpan.FromSeconds(Math.Min(120, interval.TotalSeconds * Math.Pow(2, Math.Min(failures, 6))));
+                _log.LogWarning("Erreur ({N}) : {M}", failures, ex.Message);
+            }
+
+            var spent = DateTime.UtcNow - now;
+            var wait = delay - spent;
+            if (wait > TimeSpan.Zero) { try { await Task.Delay(wait, ct); } catch (OperationCanceledException) { break; } }
+        }
+
+        // Arrêt propre : restauration + signal au serveur (évite une fausse alerte « injoignable »).
+        frames.EndSession();
+        gameMode.Exit();
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await api.Report("event", new JsonObject { ["kind"] = "agent_stopping" }, cts.Token);
+        }
+        catch { }
+    }
+
+    private void EvaluateAlerts(HardwareSnapshot hw, NetworkMonitor net, FrameMonitor frames, Collector collector, DateTime now)
+    {
+        var p = _policy;
+        if (_cpuHot.Update(hw.CpuTemp >= p.AlertCpuTemp, now))
+            _events.Raise("temp_critical", "critical", $"CPU à {hw.CpuTemp:F0} °C", $"Le processeur dépasse {p.AlertCpuTemp:F0} °C depuis 20 s. Vérifie le refroidissement.");
+        if (_gpuHot.Update(hw.GpuTemp >= p.AlertGpuTemp, now))
+            _events.Raise("temp_critical", "critical", $"GPU à {hw.GpuTemp:F0} °C", $"La carte graphique dépasse {p.AlertGpuTemp:F0} °C depuis 20 s.");
+        if (_ssdHot.Update(hw.SsdTemp >= p.AlertSsdTemp, now))
+            _events.Raise("temp_critical", "warning", $"SSD à {hw.SsdTemp:F0} °C", "Le SSD chauffe : il peut ralentir pour se protéger (dissipateur NVMe conseillé).");
+
+        var game = frames.Current;
+        bool throttling = game is not null && (hw.CpuThrottle != ThrottleReason.None || hw.GpuThrottle != ThrottleReason.None);
+        if (_throttle.Update(throttling, now))
+        {
+            var who = hw.GpuThrottle != ThrottleReason.None ? $"GPU ({Throttling.Describe(hw.GpuThrottle)})" : $"CPU ({Throttling.Describe(hw.CpuThrottle)})";
+            _events.Raise("throttling", "warning", $"Baisse de fréquence en jeu : {who}",
+                $"Pendant {game!.Game.Name}, le {who} réduit sa fréquence depuis plus d'une minute : les performances sont bridées.");
+        }
+
+        var gs = net.GameStats is { LossPct: < 100 } ? net.GameStats : net.InternetStats;
+        bool netBad = game is not null && gs is not null && gs.IsBad(p.AlertPingMs, p.AlertLossPct);
+        if (_netBad.Update(netBad, now))
+        {
+            var hogs = net.LastTop.Where(x => x.Pid != game!.Game.Pid && x.Rx + x.Tx > 300_000).Take(3)
+                .Select(x => collector.LastProcesses.FirstOrDefault(pp => pp.Pid == x.Pid).Name ?? $"pid {x.Pid}").ToList();
+            var extra = hogs.Count > 0 ? $" En arrière-plan : {string.Join(", ", hogs)} utilise(nt) la bande passante." : "";
+            _events.Raise("network_degraded", "warning", "Connexion dégradée en jeu",
+                $"Ping {gs!.AvgMs:F0} ms, gigue {gs.JitterMs:F0} ms, perte {gs.LossPct:F0} %. {net.Diagnosis?.Message}{extra}");
+        }
+
+        if (game is not null)
+        {
+            var hog = net.LastTop.FirstOrDefault(x => x.Pid != game.Game.Pid && x.Rx + x.Tx > 1_000_000);
+            if (_hog.Update(hog.Pid != 0, now))
+            {
+                var name = collector.LastProcesses.FirstOrDefault(pp => pp.Pid == hog.Pid).Name ?? $"pid {hog.Pid}";
+                _events.Raise("bandwidth_hog", "info", $"{name} consomme la connexion pendant que tu joues",
+                    $"{name} utilise {(hog.Rx + hog.Tx) / 1e6:F1} Mo/s en arrière-plan (mise à jour, synchronisation…).");
+            }
+        }
+        else _hog.Update(false, now);
+
+        // Espace disque système (au plus une fois par jour).
+        if (_state.LastDiskSpaceAlertUtc is null || now - _state.LastDiskSpaceAlertUtc > TimeSpan.FromDays(1))
+        {
+            try
+            {
+                var sys = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
+                if (sys.TotalSize > 0 && sys.AvailableFreeSpace < sys.TotalSize * 0.08)
+                {
+                    _state.LastDiskSpaceAlertUtc = now;
+                    _state.Save();
+                    _events.Raise("disk_space", "warning", $"Disque {sys.Name} presque plein",
+                        $"Il reste {sys.AvailableFreeSpace / 1e9:F0} Go. Consulte les suggestions de jeux à désinstaller dans le panneau.");
+                }
+            }
+            catch { }
+        }
+    }
+
+    private async Task HandleCommand(JsonObject c, SupabaseApi api, FrameMonitor frames, GameMode gameMode,
+                                     Inventory inventory, OverlayBroadcaster overlay, CancellationToken ct)
+    {
+        long id = c["id"]?.GetValue<long>() ?? 0;
+        var kind = c["kind"]?.GetValue<string>() ?? "";
+        var result = new JsonObject { ["id"] = id };
+        if (!_cfg.AllowRemoteActions)
+        {
+            result["ok"] = false; result["status"] = "rejected";
+            result["result"] = new JsonObject { ["error"] = "Actions à distance désactivées sur ce PC (PcMonitorAgent.exe setup --allow-remote)." };
+            await api.Report("command_result", result, ct);
+            return;
+        }
+        _log.LogInformation("Commande reçue : {Kind}", kind);
+        try
+        {
+            JsonObject? r;
+            switch (kind)
+            {
+                case "run_benchmark":
+                    if (frames.Current is not null) throw new InvalidOperationException("Une partie est en cours : benchmark reporté.");
+                    r = await Task.Run(() => BenchmarkRunner.Run(ct), ct);
+                    await api.Report("benchmark", r, ct);
+                    break;
+                case "net_speedtest":
+                    r = await BenchmarkRunner.SpeedTest(ct);
+                    await api.Report("benchmark", r, ct);
+                    break;
+                case "game_mode_on":
+                    gameMode.Enter(_policy, frames.Current?.Game.Pid, manual: true);
+                    r = gameMode.ToJson();
+                    break;
+                case "game_mode_off":
+                    gameMode.Exit();
+                    r = gameMode.ToJson();
+                    break;
+                case "rescan":
+                    inventory.ScanGames();
+                    await api.Report("inventory", inventory.Build(), ct);
+                    r = new JsonObject { ["games"] = inventory.Games.Count };
+                    break;
+                case "steam_install":
+                    var appid = c["args"]?["appid"]?.GetValue<long>() ?? 0;
+                    if (appid is < 1 or > 100_000_000) throw new ArgumentException("appid invalide");
+                    if (overlay.Clients == 0) throw new InvalidOperationException("Aucune session utilisateur ouverte (l'overlay doit tourner pour ouvrir Steam).");
+                    overlay.Broadcast(new JsonObject { ["type"] = "steam_install", ["appid"] = appid });
+                    r = new JsonObject { ["sent"] = true, ["note"] = "Steam affiche une confirmation sur le PC." };
+                    break;
+                default:
+                    throw new InvalidOperationException("Commande inconnue");
+            }
+            result["ok"] = true; result["result"] = r;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false; result["result"] = new JsonObject { ["error"] = Collector.Trunc(ex.Message, 300) };
+        }
+        try { await api.Report("command_result", result, ct); } catch (Exception ex) { _log.LogWarning("Résultat de commande : {M}", ex.Message); }
+    }
+}
