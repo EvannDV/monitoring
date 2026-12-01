@@ -9,5 +9,5 @@ window.PCM_CONFIG = Object.freeze({
   offlineAfterSeconds: 30, // machine considérée hors ligne au-delà
   repo: "EvannDV/monitoring",
   // Notifications push (iPhone, Android, PC) : clé PUBLIQUE VAPID générée dans Administration → Notifications.
-  vapidPublicKey: "", // dépôt GitHub dont les Releases (agent-vX.Y.Z) fournissent les mises à jour de l'agent
+  vapidPublicKey: "BAC9ZXHyDiXQV7s0GMFV3GFi8djoOilCuCLxb-AwE_9ggNJYd71-w9mSPJ671nhQZzMAcOQKtYBv1fXOaRL0JMc", // dépôt GitHub dont les Releases (agent-vX.Y.Z) fournissent les mises à jour de l'agent
 });
