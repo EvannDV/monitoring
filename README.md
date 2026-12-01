@@ -46,13 +46,14 @@ Le QG de ta bande de potes : chacun relie son PC, et tout le monde voit qui joue
   - diagnostic de lag visible par tous (connexion, températures ou PC saturé) ;
   - **comparateur de configs** qui explique les écarts de FPS (RAM en single channel, XMP désactivé, pilote ancien, bridage, CPU, applis gourmandes…) ;
   - page **Support IT** pour l'admin, qui liste les problèmes du parc par gravité.
-- **Boost** (sur le QG et la page de la machine) :
-  - plan d'alimentation hautes performances ;
-  - vidage du cache mémoire (liste de mémoire « en veille ») ;
-  - priorité au jeu en cours ;
-  - mise en pause d'OneDrive, Dropbox, Teams, Creative Cloud…
-  
-  Tout est restauré à la fin de la partie, au plus tard après 4 h.
+- **Boost** (sur le QG et la page de la machine) : le PC se consacre au jeu.
+  - le jeu passe en priorité haute et Windows ne le bride plus (EcoQoS désactivé) ;
+  - toutes les autres applis de la session passent en arrière-plan : priorité basse, mode éco (cœurs efficaces sur les CPU hybrides) et mémoire rendue au système ;
+  - OneDrive, Dropbox, Teams, Adobe et les programmes de mise à jour sont mis en pause ;
+  - les services de fond sont en pause : indexation, Windows Update (jamais pendant une installation), optimisation de distribution, BITS, SysMain ;
+  - plan d'alimentation « Performances ultimes » (sinon « Performances élevées »), puis cache mémoire vidé.
+
+  Jamais touchés : processus système, son, Discord et vocal, OBS, overlays, anti-triches et les processus du jeu lui-même. Le bilan (RAM avant et après, applis ralenties, services en pause) s'affiche sur la page de la machine. Tout est restauré à la fin de la partie, quand tu l'arrêtes, ou au plus tard après 4 h sans jeu.
 - **Mise à jour des pilotes depuis le site** par le propriétaire du PC (ou l'admin), uniquement via **Windows Update**. Voir les limites plus bas.
 
 ### Qui voit quoi ?

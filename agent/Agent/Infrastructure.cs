@@ -122,6 +122,7 @@ public sealed class LocalState
     public Dictionary<string, long> DirSizes { get; set; } = new();
     public DateTime? DirSizesAtUtc { get; set; }
     public DateTime? LastDiskSpaceAlertUtc { get; set; }
+    public string? UltimatePlanGuid { get; set; }
 
     private static readonly object Lock = new();
     private static string FilePath => Path.Combine(AgentConfig.Directory, "state.json");

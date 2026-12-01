@@ -105,9 +105,9 @@ export function boostButton(machine, { big = false } = {}) {
   b.title = on ? "Désactiver le Boost et tout restaurer" : "Mettre le PC en condition optimale pour jouer";
   b.addEventListener("click", () => busy(b, async () => {
     if (!on && !(await confirmDialog("Activer le Boost ?",
-      "Plan d'alimentation hautes performances, libération du cache mémoire, priorité au jeu en cours, mise en pause des applis de synchronisation (OneDrive, Dropbox, Teams…). Tout est restauré à la fin de la partie ou quand tu le désactives.", "Booster 🚀"))) return;
+      "Le PC se consacre au jeu : priorité haute et aucun bridage pour le jeu ; toutes les autres applis passent en arrière-plan (priorité basse, mode éco, mémoire libérée) ; OneDrive, Teams, Adobe… en pause ; indexation, Windows Update et SysMain en pause ; plan « Performances ultimes ». Discord, le son et les overlays ne sont pas touchés. Tout est restauré à la fin de la partie ou quand tu l'arrêtes.", "Booster 🚀"))) return;
     await rpc("queue_my_command", { p_agent: machine.id, p_kind: on ? "boost_off" : "boost_on", p_args: {} });
-    toast(on ? "Désactivation envoyée (≈ 10 s)." : "Boost envoyé au PC : il s'applique d'ici 10 s.");
+    toast(on ? "Désactivation envoyée (≈ 10 s)." : "Boost envoyé : il s'applique d'ici 10 s, le bilan apparaît sur la page de la machine.");
   }));
   return b;
 }

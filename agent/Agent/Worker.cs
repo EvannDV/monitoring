@@ -34,6 +34,8 @@ public sealed class Worker : BackgroundService
         using var overlay = new OverlayBroadcaster(_log);
         using var frames = new FrameMonitor(_log, () => inventory.Games, () => overlay.Foreground);
         using var gameMode = new GameMode(_log, _events);
+        using var boost = new BoostEngine(_log, _state);
+        DateTime nextBoostMaintain = DateTime.MinValue;
         using var rgb = new RgbController(_log);
         var commandsBusy = 0;
         var driversBusy = 0;
@@ -49,12 +51,13 @@ public sealed class Worker : BackgroundService
         {
             net.SetGamePid(s.Game.Pid);
             if (_policy.GameModeEnabled) gameMode.Enter(_policy, s.Game.Pid, manual: false);
+            if (boost.Active) boost.Maintain(s.Game.Pid);   // Boost déjà actif : le jeu passe en priorité
         };
         frames.GameEnded += s =>
         {
             net.SetGamePid(null);
             if (gameMode.Active && !gameMode.Manual) gameMode.Exit();
-            else if (gameMode.Boost) gameMode.Exit();   // le Boost se termine avec la partie
+            if (boost.Active) boost.Stop();   // le Boost se termine avec la partie
             _state.LastPlayed[s.Game.Key] = DateTimeOffset.UtcNow;
             _state.Save();
             var report = FrameMonitor.BuildSessionReport(s, inventory.GpuDriverFriendly);
@@ -109,7 +112,11 @@ public sealed class Worker : BackgroundService
                 payload["collected_at"] = now.ToString("O");
                 payload["game"] = game;
                 payload["network"] = net.ToJson(PidName);
-                payload["game_mode"] = gameMode.ToJson();
+                var gm = gameMode.ToJson();
+                gm["boost"] = boost.Active;
+                gm["boost_since"] = boost.Since?.ToString("O");
+                gm["boost_report"] = boost.Report?.DeepClone();
+                payload["game_mode"] = gm;
                 payload["presence"] = new JsonObject { ["idle_s"] = overlay.IdleSeconds };
                 payload["rgb"] = rgb.ToJson();
                 payload["features"] = new JsonObject
@@ -124,7 +131,7 @@ public sealed class Worker : BackgroundService
 
                 // ---------------- overlay local (avant l'envoi : aucune dépendance réseau)
                 if (overlay.Clients > 0)
-                    overlay.Broadcast(new JsonObject { ["type"] = "stats", ["summary"] = summary.DeepClone(), ["game"] = game?.DeepClone(), ["boost"] = gameMode.Boost });
+                    overlay.Broadcast(new JsonObject { ["type"] = "stats", ["summary"] = summary.DeepClone(), ["game"] = game?.DeepClone(), ["boost"] = boost.Active });
 
                 // ---------------- envoi
                 await api.Ingest(payload, ct);
@@ -155,7 +162,7 @@ public sealed class Worker : BackgroundService
                         var list = cmds.OfType<JsonObject>().ToList();
                         _ = Task.Run(async () =>
                         {
-                            try { foreach (var c in list) await HandleCommand(c, api, frames, gameMode, inventory, overlay, ct); }
+                            try { foreach (var c in list) await HandleCommand(c, api, frames, gameMode, boost, inventory, overlay, ct); }
                             finally { Interlocked.Exchange(ref commandsBusy, 0); }
                         }, ct);
                     }
@@ -165,6 +172,12 @@ public sealed class Worker : BackgroundService
                 if (now >= nextSteam) { nextSteam = now.AddSeconds(60); inventory.CheckSteamDownloads(); }
                 // Boost / mode jeu manuel : jamais plus de 4 h sans partie.
                 if (gameMode.Active && gameMode.Manual && frames.Current is null && gameMode.Since < now.AddHours(-4)) gameMode.Exit();
+                if (boost.Active && frames.Current is null && boost.Since < now.AddHours(-4)) boost.Stop();
+                if (boost.Active && now >= nextBoostMaintain)
+                {
+                    nextBoostMaintain = now.AddSeconds(20);
+                    boost.Maintain(frames.Current?.Game.Pid);   // applis lancées entre-temps
+                }
                 if (now >= nextDrivers && Interlocked.Exchange(ref driversBusy, 1) == 0)
                 {
                     nextDrivers = now.AddHours(12);
@@ -205,6 +218,7 @@ public sealed class Worker : BackgroundService
         // Arrêt propre : restauration + signal au serveur (évite une fausse alerte « injoignable »).
         frames.EndSession();
         gameMode.Exit();
+        boost.Stop();
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -273,7 +287,7 @@ public sealed class Worker : BackgroundService
         }
     }
 
-    private async Task HandleCommand(JsonObject c, SupabaseApi api, FrameMonitor frames, GameMode gameMode,
+    private async Task HandleCommand(JsonObject c, SupabaseApi api, FrameMonitor frames, GameMode gameMode, BoostEngine boost,
                                      Inventory inventory, OverlayBroadcaster overlay, CancellationToken ct)
     {
         long id = c["id"]?.GetValue<long>() ?? 0;
@@ -315,12 +329,12 @@ public sealed class Worker : BackgroundService
                     r = gameMode.ToJson();
                     break;
                 case "boost_on":
-                    gameMode.Enter(_policy, frames.Current?.Game.Pid, manual: true, boost: true);
-                    r = gameMode.ToJson();
+                    await Task.Run(() => boost.Start(_policy, frames.Current?.Game.Pid), ct);
+                    r = boost.ToJson();
                     break;
                 case "boost_off":
-                    gameMode.Exit();
-                    r = gameMode.ToJson();
+                    boost.Stop();
+                    r = boost.ToJson();
                     break;
                 case "driver_scan":
                     var found = await Task.Run(DriverUpdater.Scan, ct);

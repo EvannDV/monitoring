@@ -9,7 +9,7 @@ namespace PcMonitorAgent;
 
 public static class Program
 {
-    public const string Version = "2.2.0";
+    public const string Version = "2.3.0";
     private const string ServiceName = "PcMonitorAgent";
     private const string DisplayName = "PC Monitor Agent";
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";

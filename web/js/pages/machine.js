@@ -80,6 +80,7 @@ function live(ctx, initial) {
   const gVram = gauge("VRAM", "%", { iconName: "memory" });
   const gRam = gauge("Mémoire", "%", { iconName: "memory" });
   const throttleSlot = h("div");
+  const boostCard = h("div");
   const cores = h("div", { class: "cores" });
   const power = h("div", { class: "kpis" });
   const fans = h("div", { class: "stack", style: { gap: "8px" } });
@@ -96,6 +97,7 @@ function live(ctx, initial) {
 
   put(ctx.root, 
     heroSlot,
+    boostCard,
     h("div", { class: "gauges" }, gCpu.el, gCpuT.el, gGpu.el, gGpuT.el, gVram.el, gRam.el),
     throttleSlot,
     h("div", { class: "grid g2" },
@@ -201,6 +203,24 @@ function live(ctx, initial) {
     gVram.set(online ? s.vram_pct : null, isNum(s.vram_used) ? `${fmt(s.vram_used / 1024, 1)} / ${fmt(s.vram_total / 1024, 1)} Go` : "", h("span", { class: "small muted", text: s.gpu_name || "" }));
     const ramUsed = isNum(mem.total) && isNum(mem.available) ? mem.total - mem.available : null;
     gRam.set(online ? s.ram_pct : null, ramUsed != null ? `${bytes(ramUsed)} / ${bytes(mem.total)}` : "");
+
+    // ---- Boost
+    const gm = d.game_mode || {}, br = gm.boost_report;
+    if (online && gm.boost && br) {
+      const k = (label, value, sub) => h("div", { class: "kpi" }, h("span", { class: "k", text: label }),
+        h("span", { class: "v", style: { fontSize: "22px" }, text: value }), sub ? h("span", { class: "s", text: sub }) : null);
+      boostCard.replaceChildren(h("div", { class: "card boost-card" },
+        h("div", { class: "row", style: { marginBottom: "14px" } },
+          h("span", { class: "boost-badge" }, icon("rocket"), "Boost actif"),
+          h("span", { class: "muted small", text: `depuis ${duration((Date.now() - new Date(gm.boost_since || br.at)) / 1000)} · tout sera restauré à la fin de la partie` })),
+        h("div", { class: "kpis" },
+          k("RAM utilisée", isNum(br.ram_before_pct) ? `${fmt(br.ram_before_pct)} % → ${fmt(br.ram_after_pct)} %` : "—", "avant → après le Boost"),
+          k("RAM libérée", isNum(br.ram_freed_mb) ? bytes(br.ram_freed_mb * 1048576) : "—", "rendue au jeu"),
+          k("Applis en arrière-plan", fmt(br.lowered), "priorité basse + mode éco"),
+          k("Services en pause", fmt((br.services || []).length), (br.services || []).map((x) => ({ WSearch: "Indexation", wuauserv: "Windows Update", UsoSvc: "Orchestrateur de MAJ", DoSvc: "Optimisation de distribution", BITS: "Transferts en arrière-plan", SysMain: "Préchargement (SysMain)" }[x] || x)).join(", ") || "aucun"),
+          k("Alimentation", br.power_plan || "inchangée", br.game_prioritized ? "jeu en priorité haute" : "le jeu sera priorisé dès son lancement")),
+        (br.suspended || []).length ? h("p", { class: "muted small", style: { marginTop: "10px" }, text: "En pause : " + br.suspended.join(", ") }) : null));
+    } else boostCard.replaceChildren();
 
     // ---- throttling
     const thr = [];
