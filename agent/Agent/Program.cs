@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Win32;
@@ -8,7 +9,7 @@ namespace PcMonitorAgent;
 
 public static class Program
 {
-    public const string Version = "2.1.0";
+    public const string Version = "2.2.0";
     private const string ServiceName = "PcMonitorAgent";
     private const string DisplayName = "PC Monitor Agent";
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
@@ -179,11 +180,16 @@ public static class Program
         // Overlay en jeu : démarré à chaque ouverture de session, en utilisateur normal.
         using (var run = Registry.LocalMachine.CreateSubKey(RunKey))
             run.SetValue(RunValue, $"\"{target}\" overlay");
-        try { Process.Start(new ProcessStartInfo("runas.exe", $"/trustlevel:0x20000 \"\\\"{target}\\\" overlay\"") { UseShellExecute = false, CreateNoWindow = true }); }
-        catch { /* l'overlay démarrera à la prochaine ouverture de session */ }
+        // Tâche planifiée : lance l'overlay à chaque ouverture de session, en utilisateur normal,
+        // et tout de suite pour la session en cours (sans attendre une déconnexion).
+        if (!RegisterOverlayTask(target))
+        {
+            try { Process.Start(new ProcessStartInfo("runas.exe", $"/trustlevel:0x20000 \"\\\"{target}\\\" overlay\"") { UseShellExecute = false, CreateNoWindow = true }); }
+            catch { /* l'overlay démarrera à la prochaine ouverture de session */ }
+        }
 
         Console.WriteLine($"Service « {DisplayName} » installé et démarré ({target}).");
-        Console.WriteLine("Overlay en jeu : Ctrl+Maj+F10 pour l'afficher ou le masquer.");
+        Console.WriteLine("Overlay en jeu : Ctrl+Maj+F10 pour l'afficher ou le masquer ; clic droit sur l'icône PC Monitor (près de l'horloge) pour la position, la taille et le mode.");
         return 0;
     }
 
@@ -193,6 +199,7 @@ public static class Program
         Thread.Sleep(2000);
         Sc("delete", ServiceName);
         using (var run = Registry.LocalMachine.OpenSubKey(RunKey, writable: true)) run?.DeleteValue(RunValue, false);
+        RunQuiet("schtasks", "/delete", "/tn", OverlayTask, "/f");
         KillOverlays();
         Console.WriteLine("Service et overlay supprimés. Pour effacer la configuration : supprimez " + AgentConfig.Directory);
         return 0;
@@ -250,6 +257,48 @@ public static class Program
                 try { if (p.SessionId != 0) p.Kill(); } catch { }
             }
         }
+    }
+
+    private const string OverlayTask = "PC Monitor Overlay";
+
+    private static bool RegisterOverlayTask(string exe)
+    {
+        try
+        {
+            var xml = $"""
+                <?xml version="1.0" encoding="UTF-16"?>
+                <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+                  <RegistrationInfo><Description>Overlay en jeu et notifications de PC Monitor</Description></RegistrationInfo>
+                  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
+                  <Principals><Principal id="Users"><GroupId>S-1-5-32-545</GroupId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+                  <Settings>
+                    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+                    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+                    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+                    <Priority>7</Priority>
+                  </Settings>
+                  <Actions Context="Users"><Exec><Command>"{System.Security.SecurityElement.Escape(exe)}"</Command><Arguments>overlay</Arguments></Exec></Actions>
+                </Task>
+                """;
+            var file = Path.Combine(Path.GetTempPath(), "pcmonitor-overlay-task.xml");
+            File.WriteAllText(file, xml, Encoding.Unicode);
+            var ok = RunQuiet("schtasks", "/create", "/tn", OverlayTask, "/xml", file, "/f") == 0;
+            try { File.Delete(file); } catch { }
+            if (ok) RunQuiet("schtasks", "/run", "/tn", OverlayTask);
+            return ok;
+        }
+        catch { return false; }
+    }
+
+    private static int RunQuiet(string exe, params string[] args)
+    {
+        var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        return p.ExitCode;
     }
 
     private static int Sc(params string[] args) => RunSc(false, args);

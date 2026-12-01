@@ -234,7 +234,7 @@ Le schéma v2 (base) a lui aussi été testé sur PostgreSQL 16 :
 - **Pilotes et Boost non testés sur Windows** : l'API Windows Update (COM) et le vidage de la mémoire en veille compilent, mais n'ont pas pu être exécutés ici. Fais un premier essai avec « Chercher maintenant » sur ton propre PC.
 - Le statut AFK et les notifications sur le PC ont besoin de l'overlay (lancé à l'ouverture de session). Sans lui, le PC apparaît « en ligne » et les notifications n'arrivent que sur le site et sur Discord.
 - Les badges et le récap ont besoin de `pg_cron`. Sinon, l'admin peut les lancer à la main (*Utilisateurs & agents → Discord → Publier le récap maintenant*).
-- L'**overlay** fonctionne en plein écran fenêtré / sans bordure (mode par défaut de la plupart des jeux récents), pas en plein écran exclusif.
+- L'**overlay** s'affiche par-dessus les jeux en plein écran fenêtré, sans bordure, ou en plein écran « optimisé » par Windows (le cas de la plupart des jeux récents). En **plein écran exclusif**, aucune fenêtre ne peut s'afficher sans s'injecter dans le jeu, ce qui fait bannir par les anti-triches : l'agent détecte ce mode et affiche une notification pour passer le jeu en « sans bordure ». Réglages par clic droit sur l'icône PC Monitor près de l'horloge : affichage auto / toujours / masqué, position, taille compacte.
 - Wi-Fi : sous Windows 11 24H2, le nom du réseau (SSID) peut être masqué si l'accès à la localisation est désactivé.
 - L'exe pèse environ 75 Mo (runtime .NET, WinForms et ETW intégrés) et **n'est pas signé** : SmartScreen affichera un avertissement. Vérifie l'empreinte SHA-256 de la Release.
 - GitHub Pages ne permet pas d'en-têtes HTTP personnalisés : la CSP passe par une balise `<meta>`.

@@ -151,6 +151,7 @@ function live(ctx, initial) {
           h("div", { class: "hero-top" },
             h("span", { class: "status play", text: "En jeu" }),
             game.launcher ? h("span", { class: "badge", text: LAUNCHERS[game.launcher] || game.launcher }) : null,
+            game.exclusive ? h("span", { class: "badge warn", title: "L'overlay ne peut pas s'afficher en plein écran exclusif : passe le jeu en « plein écran fenêtré » ou « sans bordure ».", text: "Plein écran exclusif : overlay invisible" }) : null,
             h("span", { class: "spacer" }),
             h("span", { class: "muted small", text: game.exe || "" })),
           h("h2", { text: game.name }),

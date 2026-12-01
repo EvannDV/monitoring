@@ -74,4 +74,11 @@ public sealed class PresentMonCsvParser
     /// <summary>Mode « plein écran » (flip matériel) : signe fort que c'est un jeu.</summary>
     public static bool IsFullscreenLike(string? presentMode) =>
         presentMode is not null && presentMode.StartsWith("Hardware", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Plein écran « exclusif » (Legacy Flip / Copy to front buffer) : le jeu possède l'écran,
+    /// aucune fenêtre (overlay compris) ne peut s'afficher par-dessus sans injection.
+    /// </summary>
+    public static bool IsExclusiveFullscreen(string? presentMode) =>
+        presentMode is not null && presentMode.StartsWith("Hardware: Legacy", StringComparison.OrdinalIgnoreCase);
 }

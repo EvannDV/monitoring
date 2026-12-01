@@ -7,7 +7,8 @@ public sealed record InstalledGame(
 
 /// <summary>Un processus qui affiche des images, observé via PresentMon.</summary>
 public sealed record PresentingProcess(
-    int Pid, string ExeName, string? ExePath, double Fps, bool FullscreenLike, double SecondsPresenting);
+    int Pid, string ExeName, string? ExePath, double Fps, bool FullscreenLike, double SecondsPresenting,
+    bool ForegroundFullscreen = false);
 
 public sealed record DetectedGame(int Pid, string Key, string Name, string? Launcher, string ExeName);
 
@@ -61,6 +62,12 @@ public sealed class GameDetector
             {
                 if (p.SecondsPresenting < 10) continue;
                 score = 1000 + p.Fps;
+            }
+            else if (p.ForegroundFullscreen)
+            {
+                // Fenêtre au premier plan qui couvre tout l'écran et affiche des images : c'est un jeu.
+                if (p.SecondsPresenting < 5 || p.Fps < 15) continue;
+                score = 500 + p.Fps;
             }
             else
             {

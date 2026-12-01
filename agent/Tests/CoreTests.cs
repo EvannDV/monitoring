@@ -126,6 +126,26 @@ public class GameDetectionTests
     }
 
     [Fact]
+    public void Foreground_fullscreen_game_detected_quickly()
+    {
+        var d = new GameDetector(() => Array.Empty<InstalledGame>());
+        Assert.Null(d.Pick(new[] { new PresentingProcess(9, "MyGame.exe", @"C:\Jeux\MyGame.exe", 144, false, 3, ForegroundFullscreen: true) }));
+        var g = d.Pick(new[] { new PresentingProcess(9, "MyGame.exe", @"C:\Jeux\MyGame.exe", 144, false, 8, ForegroundFullscreen: true) });
+        Assert.Equal("exe:mygame", g!.Key);
+        // Un navigateur en plein écran (vidéo) n'est jamais un jeu.
+        Assert.Null(d.Pick(new[] { new PresentingProcess(10, "chrome.exe", null, 60, true, 600, ForegroundFullscreen: true) }));
+    }
+
+    [Fact]
+    public void Exclusive_fullscreen_modes()
+    {
+        Assert.True(PresentMonCsvParser.IsExclusiveFullscreen("Hardware: Legacy Flip"));
+        Assert.True(PresentMonCsvParser.IsExclusiveFullscreen("Hardware: Legacy Copy to front buffer"));
+        Assert.False(PresentMonCsvParser.IsExclusiveFullscreen("Hardware: Independent Flip"));
+        Assert.False(PresentMonCsvParser.IsExclusiveFullscreen("Composed: Flip"));
+    }
+
+    [Fact]
     public void IsUnder_does_not_match_prefix_siblings()
     {
         Assert.True(GameDetector.IsUnder(@"C:\Games\Foo\bin\foo.exe", @"C:\Games\Foo"));

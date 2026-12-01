@@ -18,6 +18,7 @@ public sealed class FrameMonitor : IDisposable
         public double RecentSum;
         public DateTime FirstSeen, LastSeen;
         public bool Fullscreen;
+        public string? Mode;
         public string? Path;
     }
 
@@ -46,9 +47,12 @@ public sealed class FrameMonitor : IDisposable
     public event Action<Session>? GameStarted;
     public event Action<Session>? GameEnded;
 
-    public FrameMonitor(ILogger log, Func<IReadOnlyList<InstalledGame>> library)
+    private readonly Func<(int? Pid, bool Fullscreen)> _foreground;
+
+    public FrameMonitor(ILogger log, Func<IReadOnlyList<InstalledGame>> library, Func<(int? Pid, bool Fullscreen)>? foreground = null)
     {
         _log = log;
+        _foreground = foreground ?? (() => (null, false));
         _detector = new GameDetector(library);
     }
 
@@ -127,6 +131,7 @@ public sealed class FrameMonitor : IDisposable
                     }
                     ps.LastSeen = now;
                     ps.Fullscreen = PresentMonCsvParser.IsFullscreenLike(row.PresentMode);
+                    ps.Mode = row.PresentMode;
                     ps.Recent.Enqueue(row.Frame.FrameTimeMs);
                     ps.RecentSum += row.Frame.FrameTimeMs;
                     while (ps.Recent.Count > 600 || (ps.Recent.Count > 1 && ps.RecentSum - ps.Recent.Peek() > 5000))
@@ -151,6 +156,7 @@ public sealed class FrameMonitor : IDisposable
         EnsureRunning();
         var now = DateTime.UtcNow;
         List<PresentingProcess> candidates;
+        var fg = _foreground();
         lock (_lock)
         {
             foreach (var pid in _procs.Where(kv => now - kv.Value.LastSeen > TimeSpan.FromSeconds(8)).Select(kv => kv.Key).ToList())
@@ -160,7 +166,8 @@ public sealed class FrameMonitor : IDisposable
             {
                 ps.Path ??= ProcessUtil.ImagePath(pid);
                 double fps = ps.RecentSum > 0 ? Math.Min(ps.Recent.Count, LastSecondCount(ps)) : 0;
-                candidates.Add(new PresentingProcess(pid, ps.App, ps.Path, fps, ps.Fullscreen, (now - ps.FirstSeen).TotalSeconds));
+                candidates.Add(new PresentingProcess(pid, ps.App, ps.Path, fps, ps.Fullscreen, (now - ps.FirstSeen).TotalSeconds,
+                    ForegroundFullscreen: fg.Pid == pid && fg.Fullscreen));
             }
         }
 
@@ -286,9 +293,11 @@ public sealed class FrameMonitor : IDisposable
         if (s is null) return null;
         double[] recent;
         int fps1s;
+        string? mode;
         lock (_lock)
         {
             if (!_procs.TryGetValue(s.Game.Pid, out var ps)) return null;
+            mode = ps.Mode;
             recent = ps.Recent.Skip(Math.Max(0, ps.Recent.Count - 300)).ToArray();
             fps1s = LastSecondCount(ps);
         }
@@ -300,6 +309,8 @@ public sealed class FrameMonitor : IDisposable
             ["name"] = s.Game.Name,
             ["launcher"] = s.Game.Launcher,
             ["exe"] = s.Game.ExeName,
+            ["present_mode"] = mode,
+            ["exclusive"] = PresentMonCsvParser.IsExclusiveFullscreen(mode),
             ["started_at"] = s.Started.ToString("O"),
             ["duration_s"] = (int)(DateTimeOffset.UtcNow - s.Started).TotalSeconds,
             ["fps"] = fps1s,

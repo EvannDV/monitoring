@@ -31,10 +31,10 @@ public sealed class Worker : BackgroundService
         using var collector = new Collector();
         var inventory = new Inventory(_log, _state, _events);
         using var net = new NetworkMonitor(_log);
-        using var frames = new FrameMonitor(_log, () => inventory.Games);
+        using var overlay = new OverlayBroadcaster(_log);
+        using var frames = new FrameMonitor(_log, () => inventory.Games, () => overlay.Foreground);
         using var gameMode = new GameMode(_log, _events);
         using var rgb = new RgbController(_log);
-        using var overlay = new OverlayBroadcaster(_log);
         var commandsBusy = 0;
         var driversBusy = 0;
         DateTimeOffset? syncSince = null;
@@ -124,7 +124,7 @@ public sealed class Worker : BackgroundService
 
                 // ---------------- overlay local (avant l'envoi : aucune dépendance réseau)
                 if (overlay.Clients > 0)
-                    overlay.Broadcast(new JsonObject { ["type"] = "stats", ["summary"] = summary.DeepClone(), ["game"] = game?.DeepClone() });
+                    overlay.Broadcast(new JsonObject { ["type"] = "stats", ["summary"] = summary.DeepClone(), ["game"] = game?.DeepClone(), ["boost"] = gameMode.Boost });
 
                 // ---------------- envoi
                 await api.Ingest(payload, ct);
