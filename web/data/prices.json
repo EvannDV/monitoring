@@ -1,0 +1,1402 @@
+{
+ "updated": "2026-12",
+ "note": "Prix d'occasion moyens constatés (France), à ajuster ici. perf : indices relatifs en jeu (RTX 4090 = 100 ; Ryzen 7 9800X3D = 100).",
+ "gpus": [
+  {
+   "match": "rtx 5090",
+   "name": "RTX 5090",
+   "perf": 130,
+   "used": 2000,
+   "new": 2300,
+   "psu": 1000
+  },
+  {
+   "match": "rtx 5080",
+   "name": "RTX 5080",
+   "perf": 90,
+   "used": 900,
+   "new": 1100,
+   "psu": 850
+  },
+  {
+   "match": "rtx 5070 ti",
+   "name": "RTX 5070 Ti",
+   "perf": 80,
+   "used": 680,
+   "new": 800,
+   "psu": 750
+  },
+  {
+   "match": "rtx 5070",
+   "name": "RTX 5070",
+   "perf": 65,
+   "used": 470,
+   "new": 560,
+   "psu": 650
+  },
+  {
+   "match": "rtx 5060 ti",
+   "name": "RTX 5060 Ti",
+   "perf": 50,
+   "used": 360,
+   "new": 430,
+   "psu": 600
+  },
+  {
+   "match": "rtx 5060",
+   "name": "RTX 5060",
+   "perf": 45,
+   "used": 250,
+   "new": 310,
+   "psu": 550
+  },
+  {
+   "match": "rtx 4090",
+   "name": "RTX 4090",
+   "perf": 100,
+   "used": 1500,
+   "psu": 850
+  },
+  {
+   "match": "rtx 4080 super",
+   "name": "RTX 4080 Super",
+   "perf": 80,
+   "used": 800,
+   "psu": 750
+  },
+  {
+   "match": "rtx 4080",
+   "name": "RTX 4080",
+   "perf": 78,
+   "used": 750,
+   "psu": 750
+  },
+  {
+   "match": "rtx 4070 ti super",
+   "name": "RTX 4070 Ti Super",
+   "perf": 70,
+   "used": 620,
+   "psu": 700
+  },
+  {
+   "match": "rtx 4070 ti",
+   "name": "RTX 4070 Ti",
+   "perf": 65,
+   "used": 560,
+   "psu": 700
+  },
+  {
+   "match": "rtx 4070 super",
+   "name": "RTX 4070 Super",
+   "perf": 60,
+   "used": 480,
+   "psu": 650
+  },
+  {
+   "match": "rtx 4070",
+   "name": "RTX 4070",
+   "perf": 52,
+   "used": 420,
+   "psu": 650
+  },
+  {
+   "match": "rtx 4060 ti",
+   "name": "RTX 4060 Ti",
+   "perf": 42,
+   "used": 300,
+   "psu": 550
+  },
+  {
+   "match": "rtx 4060",
+   "name": "RTX 4060",
+   "perf": 36,
+   "used": 220,
+   "psu": 550
+  },
+  {
+   "match": "rtx 3090 ti",
+   "name": "RTX 3090 Ti",
+   "perf": 68,
+   "used": 650,
+   "psu": 850
+  },
+  {
+   "match": "rtx 3090",
+   "name": "RTX 3090",
+   "perf": 62,
+   "used": 600,
+   "psu": 750
+  },
+  {
+   "match": "rtx 3080 ti",
+   "name": "RTX 3080 Ti",
+   "perf": 60,
+   "used": 450,
+   "psu": 750
+  },
+  {
+   "match": "rtx 3080",
+   "name": "RTX 3080",
+   "perf": 55,
+   "used": 380,
+   "psu": 750
+  },
+  {
+   "match": "rtx 3070 ti",
+   "name": "RTX 3070 Ti",
+   "perf": 46,
+   "used": 280,
+   "psu": 750
+  },
+  {
+   "match": "rtx 3070",
+   "name": "RTX 3070",
+   "perf": 43,
+   "used": 250,
+   "psu": 650
+  },
+  {
+   "match": "rtx 3060 ti",
+   "name": "RTX 3060 Ti",
+   "perf": 38,
+   "used": 210,
+   "psu": 600
+  },
+  {
+   "match": "rtx 3060",
+   "name": "RTX 3060",
+   "perf": 30,
+   "used": 180,
+   "psu": 550
+  },
+  {
+   "match": "rtx 3050",
+   "name": "RTX 3050",
+   "perf": 20,
+   "used": 120,
+   "psu": 450
+  },
+  {
+   "match": "rtx 2080 ti",
+   "name": "RTX 2080 Ti",
+   "perf": 45,
+   "used": 280,
+   "psu": 650
+  },
+  {
+   "match": "rtx 2080 super",
+   "name": "RTX 2080 Super",
+   "perf": 38,
+   "used": 210,
+   "psu": 650
+  },
+  {
+   "match": "rtx 2080",
+   "name": "RTX 2080",
+   "perf": 36,
+   "used": 190,
+   "psu": 650
+  },
+  {
+   "match": "rtx 2070 super",
+   "name": "RTX 2070 Super",
+   "perf": 33,
+   "used": 170,
+   "psu": 650
+  },
+  {
+   "match": "rtx 2070",
+   "name": "RTX 2070",
+   "perf": 29,
+   "used": 150,
+   "psu": 550
+  },
+  {
+   "match": "rtx 2060 super",
+   "name": "RTX 2060 Super",
+   "perf": 27,
+   "used": 140,
+   "psu": 550
+  },
+  {
+   "match": "rtx 2060",
+   "name": "RTX 2060",
+   "perf": 23,
+   "used": 110,
+   "psu": 500
+  },
+  {
+   "match": "gtx 1660 super",
+   "name": "GTX 1660 Super",
+   "perf": 19,
+   "used": 100,
+   "psu": 450
+  },
+  {
+   "match": "gtx 1660 ti",
+   "name": "GTX 1660 Ti",
+   "perf": 19,
+   "used": 100,
+   "psu": 450
+  },
+  {
+   "match": "gtx 1660",
+   "name": "GTX 1660",
+   "perf": 17,
+   "used": 90,
+   "psu": 450
+  },
+  {
+   "match": "gtx 1650 super",
+   "name": "GTX 1650 Super",
+   "perf": 14,
+   "used": 75,
+   "psu": 400
+  },
+  {
+   "match": "gtx 1650",
+   "name": "GTX 1650",
+   "perf": 11,
+   "used": 65,
+   "psu": 350
+  },
+  {
+   "match": "gtx 1080 ti",
+   "name": "GTX 1080 Ti",
+   "perf": 29,
+   "used": 150,
+   "psu": 600
+  },
+  {
+   "match": "gtx 1080",
+   "name": "GTX 1080",
+   "perf": 24,
+   "used": 110,
+   "psu": 500
+  },
+  {
+   "match": "gtx 1070 ti",
+   "name": "GTX 1070 Ti",
+   "perf": 21,
+   "used": 95,
+   "psu": 500
+  },
+  {
+   "match": "gtx 1070",
+   "name": "GTX 1070",
+   "perf": 19,
+   "used": 85,
+   "psu": 500
+  },
+  {
+   "match": "gtx 1060 6gb",
+   "name": "GTX 1060 6 Go",
+   "perf": 13,
+   "used": 60,
+   "psu": 400
+  },
+  {
+   "match": "gtx 1060 3gb",
+   "name": "GTX 1060 3 Go",
+   "perf": 12,
+   "used": 45,
+   "psu": 400
+  },
+  {
+   "match": "gtx 1060",
+   "name": "GTX 1060",
+   "perf": 13,
+   "used": 55,
+   "psu": 400
+  },
+  {
+   "match": "gtx 1050 ti",
+   "name": "GTX 1050 Ti",
+   "perf": 8,
+   "used": 50,
+   "psu": 300
+  },
+  {
+   "match": "gtx 1050",
+   "name": "GTX 1050",
+   "perf": 6,
+   "used": 35,
+   "psu": 300
+  },
+  {
+   "match": "gtx 970",
+   "name": "GTX 970",
+   "perf": 10,
+   "used": 40,
+   "psu": 450
+  },
+  {
+   "match": "gtx 960",
+   "name": "GTX 960",
+   "perf": 7,
+   "used": 30,
+   "psu": 400
+  },
+  {
+   "match": "rx 9070 xt",
+   "name": "RX 9070 XT",
+   "perf": 75,
+   "used": 600,
+   "new": 680,
+   "psu": 750
+  },
+  {
+   "match": "rx 9070",
+   "name": "RX 9070",
+   "perf": 66,
+   "used": 520,
+   "new": 590,
+   "psu": 650
+  },
+  {
+   "match": "rx 9060 xt",
+   "name": "RX 9060 XT",
+   "perf": 45,
+   "used": 300,
+   "new": 360,
+   "psu": 550
+  },
+  {
+   "match": "rx 7900 xtx",
+   "name": "RX 7900 XTX",
+   "perf": 85,
+   "used": 750,
+   "psu": 850
+  },
+  {
+   "match": "rx 7900 xt",
+   "name": "RX 7900 XT",
+   "perf": 72,
+   "used": 560,
+   "psu": 800
+  },
+  {
+   "match": "rx 7900 gre",
+   "name": "RX 7900 GRE",
+   "perf": 60,
+   "used": 450,
+   "psu": 700
+  },
+  {
+   "match": "rx 7800 xt",
+   "name": "RX 7800 XT",
+   "perf": 56,
+   "used": 400,
+   "psu": 700
+  },
+  {
+   "match": "rx 7700 xt",
+   "name": "RX 7700 XT",
+   "perf": 47,
+   "used": 300,
+   "psu": 650
+  },
+  {
+   "match": "rx 7600 xt",
+   "name": "RX 7600 XT",
+   "perf": 34,
+   "used": 240,
+   "psu": 600
+  },
+  {
+   "match": "rx 7600",
+   "name": "RX 7600",
+   "perf": 33,
+   "used": 200,
+   "psu": 550
+  },
+  {
+   "match": "rx 6950 xt",
+   "name": "RX 6950 XT",
+   "perf": 64,
+   "used": 430,
+   "psu": 850
+  },
+  {
+   "match": "rx 6900 xt",
+   "name": "RX 6900 XT",
+   "perf": 60,
+   "used": 380,
+   "psu": 850
+  },
+  {
+   "match": "rx 6800 xt",
+   "name": "RX 6800 XT",
+   "perf": 56,
+   "used": 350,
+   "psu": 750
+  },
+  {
+   "match": "rx 6800",
+   "name": "RX 6800",
+   "perf": 49,
+   "used": 300,
+   "psu": 650
+  },
+  {
+   "match": "rx 6750 xt",
+   "name": "RX 6750 XT",
+   "perf": 42,
+   "used": 260,
+   "psu": 650
+  },
+  {
+   "match": "rx 6700 xt",
+   "name": "RX 6700 XT",
+   "perf": 40,
+   "used": 230,
+   "psu": 650
+  },
+  {
+   "match": "rx 6700",
+   "name": "RX 6700",
+   "perf": 37,
+   "used": 200,
+   "psu": 600
+  },
+  {
+   "match": "rx 6650 xt",
+   "name": "RX 6650 XT",
+   "perf": 33,
+   "used": 180,
+   "psu": 500
+  },
+  {
+   "match": "rx 6600 xt",
+   "name": "RX 6600 XT",
+   "perf": 32,
+   "used": 170,
+   "psu": 500
+  },
+  {
+   "match": "rx 6600",
+   "name": "RX 6600",
+   "perf": 28,
+   "used": 150,
+   "psu": 450
+  },
+  {
+   "match": "rx 6500 xt",
+   "name": "RX 6500 XT",
+   "perf": 15,
+   "used": 80,
+   "psu": 400
+  },
+  {
+   "match": "rx 6400",
+   "name": "RX 6400",
+   "perf": 11,
+   "used": 70,
+   "psu": 350
+  },
+  {
+   "match": "rx 5700 xt",
+   "name": "RX 5700 XT",
+   "perf": 28,
+   "used": 130,
+   "psu": 600
+  },
+  {
+   "match": "rx 5700",
+   "name": "RX 5700",
+   "perf": 25,
+   "used": 110,
+   "psu": 600
+  },
+  {
+   "match": "rx 5600 xt",
+   "name": "RX 5600 XT",
+   "perf": 22,
+   "used": 95,
+   "psu": 550
+  },
+  {
+   "match": "rx 5500 xt",
+   "name": "RX 5500 XT",
+   "perf": 15,
+   "used": 70,
+   "psu": 450
+  },
+  {
+   "match": "rx 590",
+   "name": "RX 590",
+   "perf": 13,
+   "used": 55,
+   "psu": 500
+  },
+  {
+   "match": "rx 580",
+   "name": "RX 580",
+   "perf": 12,
+   "used": 50,
+   "psu": 500
+  },
+  {
+   "match": "rx 570",
+   "name": "RX 570",
+   "perf": 10,
+   "used": 40,
+   "psu": 450
+  },
+  {
+   "match": "vega 64",
+   "name": "RX Vega 64",
+   "perf": 20,
+   "used": 80,
+   "psu": 750
+  },
+  {
+   "match": "vega 56",
+   "name": "RX Vega 56",
+   "perf": 18,
+   "used": 70,
+   "psu": 650
+  },
+  {
+   "match": "arc b580",
+   "name": "Arc B580",
+   "perf": 36,
+   "used": 220,
+   "new": 270,
+   "psu": 450
+  },
+  {
+   "match": "arc b570",
+   "name": "Arc B570",
+   "perf": 31,
+   "used": 180,
+   "new": 230,
+   "psu": 450
+  },
+  {
+   "match": "arc a770",
+   "name": "Arc A770",
+   "perf": 30,
+   "used": 200,
+   "psu": 650
+  },
+  {
+   "match": "arc a750",
+   "name": "Arc A750",
+   "perf": 27,
+   "used": 150,
+   "psu": 600
+  },
+  {
+   "match": "arc a580",
+   "name": "Arc A580",
+   "perf": 24,
+   "used": 130,
+   "psu": 550
+  },
+  {
+   "match": "arc a380",
+   "name": "Arc A380",
+   "perf": 10,
+   "used": 70,
+   "psu": 300
+  }
+ ],
+ "laptop_gpus": [
+  {
+   "match": "rtx 5090",
+   "name": "RTX 5090 Laptop",
+   "base": 2000
+  },
+  {
+   "match": "rtx 5080",
+   "name": "RTX 5080 Laptop",
+   "base": 1500
+  },
+  {
+   "match": "rtx 5070 ti",
+   "name": "RTX 5070 Ti Laptop",
+   "base": 1100
+  },
+  {
+   "match": "rtx 5070",
+   "name": "RTX 5070 Laptop",
+   "base": 850
+  },
+  {
+   "match": "rtx 5060",
+   "name": "RTX 5060 Laptop",
+   "base": 700
+  },
+  {
+   "match": "rtx 5050",
+   "name": "RTX 5050 Laptop",
+   "base": 550
+  },
+  {
+   "match": "rtx 4090",
+   "name": "RTX 4090 Laptop",
+   "base": 1400
+  },
+  {
+   "match": "rtx 4080",
+   "name": "RTX 4080 Laptop",
+   "base": 1100
+  },
+  {
+   "match": "rtx 4070",
+   "name": "RTX 4070 Laptop",
+   "base": 750
+  },
+  {
+   "match": "rtx 4060",
+   "name": "RTX 4060 Laptop",
+   "base": 600
+  },
+  {
+   "match": "rtx 4050",
+   "name": "RTX 4050 Laptop",
+   "base": 480
+  },
+  {
+   "match": "rtx 3080 ti",
+   "name": "RTX 3080 Ti Laptop",
+   "base": 700
+  },
+  {
+   "match": "rtx 3080",
+   "name": "RTX 3080 Laptop",
+   "base": 620
+  },
+  {
+   "match": "rtx 3070 ti",
+   "name": "RTX 3070 Ti Laptop",
+   "base": 560
+  },
+  {
+   "match": "rtx 3070",
+   "name": "RTX 3070 Laptop",
+   "base": 520
+  },
+  {
+   "match": "rtx 3060",
+   "name": "RTX 3060 Laptop",
+   "base": 430
+  },
+  {
+   "match": "rtx 3050 ti",
+   "name": "RTX 3050 Ti Laptop",
+   "base": 320
+  },
+  {
+   "match": "rtx 3050",
+   "name": "RTX 3050 Laptop",
+   "base": 290
+  },
+  {
+   "match": "rtx 2080",
+   "name": "RTX 2080 Laptop",
+   "base": 420
+  },
+  {
+   "match": "rtx 2070",
+   "name": "RTX 2070 Laptop",
+   "base": 360
+  },
+  {
+   "match": "rtx 2060",
+   "name": "RTX 2060 Laptop",
+   "base": 310
+  },
+  {
+   "match": "gtx 1660 ti",
+   "name": "GTX 1660 Ti Laptop",
+   "base": 270
+  },
+  {
+   "match": "gtx 1650",
+   "name": "GTX 1650 Laptop",
+   "base": 220
+  },
+  {
+   "match": "gtx 1060",
+   "name": "GTX 1060 Laptop",
+   "base": 170
+  },
+  {
+   "match": "gtx 1050",
+   "name": "GTX 1050 Laptop",
+   "base": 140
+  },
+  {
+   "match": "rx 7600s",
+   "name": "RX 7600S Laptop",
+   "base": 520
+  },
+  {
+   "match": "rx 6800m",
+   "name": "RX 6800M Laptop",
+   "base": 520
+  },
+  {
+   "match": "rx 6700m",
+   "name": "RX 6700M Laptop",
+   "base": 440
+  },
+  {
+   "match": "rx 6600m",
+   "name": "RX 6600M Laptop",
+   "base": 400
+  }
+ ],
+ "cpus": [
+  {
+   "match": "9950x3d",
+   "name": "Ryzen 9 9950X3D",
+   "perf": 101,
+   "socket": "AM5",
+   "used": 560,
+   "new": 650
+  },
+  {
+   "match": "9950x",
+   "name": "Ryzen 9 9950X",
+   "perf": 86,
+   "socket": "AM5",
+   "used": 450,
+   "new": 520
+  },
+  {
+   "match": "9900x",
+   "name": "Ryzen 9 9900X",
+   "perf": 84,
+   "socket": "AM5",
+   "used": 330,
+   "new": 380
+  },
+  {
+   "match": "9800x3d",
+   "name": "Ryzen 7 9800X3D",
+   "perf": 100,
+   "socket": "AM5",
+   "used": 420,
+   "new": 480
+  },
+  {
+   "match": "9700x",
+   "name": "Ryzen 7 9700X",
+   "perf": 82,
+   "socket": "AM5",
+   "used": 230,
+   "new": 290
+  },
+  {
+   "match": "9600x",
+   "name": "Ryzen 5 9600X",
+   "perf": 80,
+   "socket": "AM5",
+   "used": 180,
+   "new": 220
+  },
+  {
+   "match": "9600",
+   "name": "Ryzen 5 9600",
+   "perf": 78,
+   "socket": "AM5",
+   "used": 160,
+   "new": 200
+  },
+  {
+   "match": "7950x3d",
+   "name": "Ryzen 9 7950X3D",
+   "perf": 93,
+   "socket": "AM5",
+   "used": 420
+  },
+  {
+   "match": "7950x",
+   "name": "Ryzen 9 7950X",
+   "perf": 82,
+   "socket": "AM5",
+   "used": 380
+  },
+  {
+   "match": "7900x",
+   "name": "Ryzen 9 7900X",
+   "perf": 80,
+   "socket": "AM5",
+   "used": 260
+  },
+  {
+   "match": "7900",
+   "name": "Ryzen 9 7900",
+   "perf": 79,
+   "socket": "AM5",
+   "used": 240
+  },
+  {
+   "match": "7800x3d",
+   "name": "Ryzen 7 7800X3D",
+   "perf": 92,
+   "socket": "AM5",
+   "used": 300,
+   "new": 350
+  },
+  {
+   "match": "7700x",
+   "name": "Ryzen 7 7700X",
+   "perf": 80,
+   "socket": "AM5",
+   "used": 180
+  },
+  {
+   "match": "7700",
+   "name": "Ryzen 7 7700",
+   "perf": 79,
+   "socket": "AM5",
+   "used": 170
+  },
+  {
+   "match": "7600x",
+   "name": "Ryzen 5 7600X",
+   "perf": 76,
+   "socket": "AM5",
+   "used": 140
+  },
+  {
+   "match": "7600",
+   "name": "Ryzen 5 7600",
+   "perf": 74,
+   "socket": "AM5",
+   "used": 130,
+   "new": 170
+  },
+  {
+   "match": "8700g",
+   "name": "Ryzen 7 8700G",
+   "perf": 68,
+   "socket": "AM5",
+   "used": 190
+  },
+  {
+   "match": "8600g",
+   "name": "Ryzen 5 8600G",
+   "perf": 65,
+   "socket": "AM5",
+   "used": 140
+  },
+  {
+   "match": "8500g",
+   "name": "Ryzen 5 8500G",
+   "perf": 60,
+   "socket": "AM5",
+   "used": 110
+  },
+  {
+   "match": "5950x",
+   "name": "Ryzen 9 5950X",
+   "perf": 65,
+   "socket": "AM4",
+   "used": 220
+  },
+  {
+   "match": "5900x",
+   "name": "Ryzen 9 5900X",
+   "perf": 64,
+   "socket": "AM4",
+   "used": 150
+  },
+  {
+   "match": "5800x3d",
+   "name": "Ryzen 7 5800X3D",
+   "perf": 75,
+   "socket": "AM4",
+   "used": 230
+  },
+  {
+   "match": "5700x3d",
+   "name": "Ryzen 7 5700X3D",
+   "perf": 72,
+   "socket": "AM4",
+   "used": 170,
+   "new": 210
+  },
+  {
+   "match": "5800x",
+   "name": "Ryzen 7 5800X",
+   "perf": 63,
+   "socket": "AM4",
+   "used": 110
+  },
+  {
+   "match": "5700x",
+   "name": "Ryzen 7 5700X",
+   "perf": 62,
+   "socket": "AM4",
+   "used": 100,
+   "new": 130
+  },
+  {
+   "match": "5700g",
+   "name": "Ryzen 7 5700G",
+   "perf": 57,
+   "socket": "AM4",
+   "used": 100
+  },
+  {
+   "match": "5600x3d",
+   "name": "Ryzen 5 5600X3D",
+   "perf": 70,
+   "socket": "AM4",
+   "used": 160
+  },
+  {
+   "match": "5600x",
+   "name": "Ryzen 5 5600X",
+   "perf": 60,
+   "socket": "AM4",
+   "used": 80
+  },
+  {
+   "match": "5600g",
+   "name": "Ryzen 5 5600G",
+   "perf": 55,
+   "socket": "AM4",
+   "used": 75
+  },
+  {
+   "match": "5600",
+   "name": "Ryzen 5 5600",
+   "perf": 58,
+   "socket": "AM4",
+   "used": 70,
+   "new": 95
+  },
+  {
+   "match": "5500",
+   "name": "Ryzen 5 5500",
+   "perf": 52,
+   "socket": "AM4",
+   "used": 55,
+   "new": 75
+  },
+  {
+   "match": "3950x",
+   "name": "Ryzen 9 3950X",
+   "perf": 50,
+   "socket": "AM4",
+   "used": 130
+  },
+  {
+   "match": "3900x",
+   "name": "Ryzen 9 3900X",
+   "perf": 49,
+   "socket": "AM4",
+   "used": 100
+  },
+  {
+   "match": "3800x",
+   "name": "Ryzen 7 3800X",
+   "perf": 48,
+   "socket": "AM4",
+   "used": 75
+  },
+  {
+   "match": "3700x",
+   "name": "Ryzen 7 3700X",
+   "perf": 47,
+   "socket": "AM4",
+   "used": 70
+  },
+  {
+   "match": "3600x",
+   "name": "Ryzen 5 3600X",
+   "perf": 46,
+   "socket": "AM4",
+   "used": 50
+  },
+  {
+   "match": "3600",
+   "name": "Ryzen 5 3600",
+   "perf": 45,
+   "socket": "AM4",
+   "used": 45
+  },
+  {
+   "match": "3400g",
+   "name": "Ryzen 5 3400G",
+   "perf": 36,
+   "socket": "AM4",
+   "used": 40
+  },
+  {
+   "match": "3200g",
+   "name": "Ryzen 3 3200G",
+   "perf": 30,
+   "socket": "AM4",
+   "used": 30
+  },
+  {
+   "match": "2700x",
+   "name": "Ryzen 7 2700X",
+   "perf": 38,
+   "socket": "AM4",
+   "used": 45
+  },
+  {
+   "match": "2600x",
+   "name": "Ryzen 5 2600X",
+   "perf": 36,
+   "socket": "AM4",
+   "used": 32
+  },
+  {
+   "match": "2600",
+   "name": "Ryzen 5 2600",
+   "perf": 35,
+   "socket": "AM4",
+   "used": 30
+  },
+  {
+   "match": "1700",
+   "name": "Ryzen 7 1700",
+   "perf": 31,
+   "socket": "AM4",
+   "used": 30
+  },
+  {
+   "match": "1600",
+   "name": "Ryzen 5 1600",
+   "perf": 30,
+   "socket": "AM4",
+   "used": 20
+  },
+  {
+   "match": "ultra 9 285k",
+   "name": "Core Ultra 9 285K",
+   "perf": 86,
+   "socket": "LGA1851",
+   "used": 450,
+   "new": 560
+  },
+  {
+   "match": "ultra 7 265k",
+   "name": "Core Ultra 7 265K",
+   "perf": 84,
+   "socket": "LGA1851",
+   "used": 250,
+   "new": 310
+  },
+  {
+   "match": "ultra 5 245k",
+   "name": "Core Ultra 5 245K",
+   "perf": 78,
+   "socket": "LGA1851",
+   "used": 190,
+   "new": 240
+  },
+  {
+   "match": "i9-14900k",
+   "name": "Core i9-14900K",
+   "perf": 88,
+   "socket": "LGA1700",
+   "used": 340
+  },
+  {
+   "match": "i7-14700k",
+   "name": "Core i7-14700K",
+   "perf": 86,
+   "socket": "LGA1700",
+   "used": 270,
+   "new": 330
+  },
+  {
+   "match": "i5-14600k",
+   "name": "Core i5-14600K",
+   "perf": 80,
+   "socket": "LGA1700",
+   "used": 190,
+   "new": 230
+  },
+  {
+   "match": "i5-14400",
+   "name": "Core i5-14400",
+   "perf": 68,
+   "socket": "LGA1700",
+   "used": 140,
+   "new": 170
+  },
+  {
+   "match": "i9-13900k",
+   "name": "Core i9-13900K",
+   "perf": 87,
+   "socket": "LGA1700",
+   "used": 300
+  },
+  {
+   "match": "i7-13700k",
+   "name": "Core i7-13700K",
+   "perf": 84,
+   "socket": "LGA1700",
+   "used": 230
+  },
+  {
+   "match": "i5-13600k",
+   "name": "Core i5-13600K",
+   "perf": 78,
+   "socket": "LGA1700",
+   "used": 170
+  },
+  {
+   "match": "i5-13400",
+   "name": "Core i5-13400",
+   "perf": 66,
+   "socket": "LGA1700",
+   "used": 120
+  },
+  {
+   "match": "i9-12900k",
+   "name": "Core i9-12900K",
+   "perf": 76,
+   "socket": "LGA1700",
+   "used": 210
+  },
+  {
+   "match": "i7-12700k",
+   "name": "Core i7-12700K",
+   "perf": 74,
+   "socket": "LGA1700",
+   "used": 180
+  },
+  {
+   "match": "i7-12700",
+   "name": "Core i7-12700",
+   "perf": 72,
+   "socket": "LGA1700",
+   "used": 160
+  },
+  {
+   "match": "i5-12600k",
+   "name": "Core i5-12600K",
+   "perf": 70,
+   "socket": "LGA1700",
+   "used": 130
+  },
+  {
+   "match": "i5-12400",
+   "name": "Core i5-12400",
+   "perf": 62,
+   "socket": "LGA1700",
+   "used": 85,
+   "new": 110
+  },
+  {
+   "match": "i3-12100",
+   "name": "Core i3-12100",
+   "perf": 55,
+   "socket": "LGA1700",
+   "used": 60
+  },
+  {
+   "match": "i9-11900k",
+   "name": "Core i9-11900K",
+   "perf": 54,
+   "socket": "LGA1200",
+   "used": 130
+  },
+  {
+   "match": "i7-11700k",
+   "name": "Core i7-11700K",
+   "perf": 53,
+   "socket": "LGA1200",
+   "used": 110
+  },
+  {
+   "match": "i5-11600k",
+   "name": "Core i5-11600K",
+   "perf": 51,
+   "socket": "LGA1200",
+   "used": 75
+  },
+  {
+   "match": "i5-11400",
+   "name": "Core i5-11400",
+   "perf": 50,
+   "socket": "LGA1200",
+   "used": 55
+  },
+  {
+   "match": "i9-10900k",
+   "name": "Core i9-10900K",
+   "perf": 53,
+   "socket": "LGA1200",
+   "used": 140
+  },
+  {
+   "match": "i7-10700k",
+   "name": "Core i7-10700K",
+   "perf": 52,
+   "socket": "LGA1200",
+   "used": 120
+  },
+  {
+   "match": "i7-10700",
+   "name": "Core i7-10700",
+   "perf": 50,
+   "socket": "LGA1200",
+   "used": 100
+  },
+  {
+   "match": "i5-10600k",
+   "name": "Core i5-10600K",
+   "perf": 48,
+   "socket": "LGA1200",
+   "used": 70
+  },
+  {
+   "match": "i5-10400",
+   "name": "Core i5-10400",
+   "perf": 45,
+   "socket": "LGA1200",
+   "used": 50
+  },
+  {
+   "match": "i3-10100",
+   "name": "Core i3-10100",
+   "perf": 38,
+   "socket": "LGA1200",
+   "used": 35
+  },
+  {
+   "match": "i9-9900k",
+   "name": "Core i9-9900K",
+   "perf": 49,
+   "socket": "LGA1151",
+   "used": 120
+  },
+  {
+   "match": "i7-9700k",
+   "name": "Core i7-9700K",
+   "perf": 47,
+   "socket": "LGA1151",
+   "used": 90
+  },
+  {
+   "match": "i5-9600k",
+   "name": "Core i5-9600K",
+   "perf": 42,
+   "socket": "LGA1151",
+   "used": 50
+  },
+  {
+   "match": "i5-9400",
+   "name": "Core i5-9400",
+   "perf": 38,
+   "socket": "LGA1151",
+   "used": 35
+  },
+  {
+   "match": "i7-8700k",
+   "name": "Core i7-8700K",
+   "perf": 43,
+   "socket": "LGA1151",
+   "used": 70
+  },
+  {
+   "match": "i7-8700",
+   "name": "Core i7-8700",
+   "perf": 41,
+   "socket": "LGA1151",
+   "used": 60
+  },
+  {
+   "match": "i5-8600k",
+   "name": "Core i5-8600K",
+   "perf": 39,
+   "socket": "LGA1151",
+   "used": 40
+  },
+  {
+   "match": "i5-8400",
+   "name": "Core i5-8400",
+   "perf": 36,
+   "socket": "LGA1151",
+   "used": 30
+  },
+  {
+   "match": "i7-7700k",
+   "name": "Core i7-7700K",
+   "perf": 35,
+   "socket": "LGA1151",
+   "used": 50
+  },
+  {
+   "match": "i5-7600k",
+   "name": "Core i5-7600K",
+   "perf": 31,
+   "socket": "LGA1151",
+   "used": 30
+  },
+  {
+   "match": "i7-6700k",
+   "name": "Core i7-6700K",
+   "perf": 32,
+   "socket": "LGA1151",
+   "used": 40
+  }
+ ],
+ "ram_per_gb": {
+  "ddr4": {
+   "used": 2.5,
+   "new": 4.5
+  },
+  "ddr5": {
+   "used": 4,
+   "new": 7
+  }
+ },
+ "ssd_per_tb": {
+  "used": 35,
+  "new": 90
+ },
+ "hdd_per_tb": {
+  "used": 10
+ },
+ "platform": {
+  "AM5": 170,
+  "LGA1851": 180,
+  "LGA1700": 140,
+  "AM4": 90,
+  "LGA1200": 70,
+  "LGA1151": 50,
+  "other": 40
+ },
+ "platform_new": {
+  "AM5": {
+   "board": 140,
+   "cpu": "Ryzen 5 9600X"
+  },
+  "LGA1851": {
+   "board": 170,
+   "cpu": "Core Ultra 5 245K"
+  }
+ },
+ "laptop_igpu": [
+  {
+   "from": 2023,
+   "base": 380
+  },
+  {
+   "from": 2021,
+   "base": 280
+  },
+  {
+   "from": 2018,
+   "base": 170
+  },
+  {
+   "from": 0,
+   "base": 90
+  }
+ ]
+}

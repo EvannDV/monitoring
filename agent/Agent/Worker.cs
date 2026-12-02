@@ -174,7 +174,7 @@ public sealed class Worker : BackgroundService
                     {
                         _ = Task.Run(async () =>
                         {
-                            try { while (pendingCommands.TryDequeue(out var c)) await HandleCommand(c, api, frames, gameMode, boost, inventory, overlay, ct); }
+                            try { while (pendingCommands.TryDequeue(out var c)) await HandleCommand(c, api, frames, gameMode, boost, inventory, overlay, () => collector.Last, ct); }
                             finally { Interlocked.Exchange(ref commandsBusy, 0); }
                         }, ct);
                     }
@@ -344,7 +344,7 @@ public sealed class Worker : BackgroundService
     }
 
     private async Task HandleCommand(JsonObject c, SupabaseApi api, FrameMonitor frames, GameMode gameMode, BoostEngine boost,
-                                     Inventory inventory, OverlayBroadcaster overlay, CancellationToken ct)
+                                     Inventory inventory, OverlayBroadcaster overlay, Func<HardwareSnapshot> sensors, CancellationToken ct)
     {
         long id = c["id"]?.GetValue<long>() ?? 0;
         var kind = c["kind"]?.GetValue<string>() ?? "";
@@ -352,6 +352,7 @@ public sealed class Worker : BackgroundService
         string? refusal = kind switch
         {
             "driver_scan" => null,
+            "health_check" => null,   // lecture seule + benchmark : demandé par le propriétaire pour son certificat
             "driver_install" when !_cfg.AllowDriverUpdates => "Installation de pilotes à distance désactivée sur ce PC (PcMonitorAgent.exe setup … --allow-drivers).",
             "driver_install" => null,
             "agent_update" when !_cfg.AutoUpdate => "Mises à jour désactivées sur ce PC (réinstaller sans --no-auto-update).",
@@ -412,6 +413,13 @@ public sealed class Worker : BackgroundService
                         string.Join(", ", (r["installed"] as JsonArray ?? new()).Select(x => x?["title"]?.GetValue<string>())) + (reboot ? " — redémarrage nécessaire." : ""));
                     try { await api.Report("driver_updates", new JsonObject { ["updates"] = DriverUpdater.Scan() }, ct); } catch { }
                     if (!okInstall) throw new InvalidOperationException("Windows Update a signalé un échec.");
+                    break;
+                case "health_check":
+                    if (frames.Current is not null) throw new InvalidOperationException("Une partie est en cours : bilan reporté (relance-le après la partie).");
+                    try { await api.Report("inventory", inventory.Build(), ct); } catch (Exception ex) { _log.LogWarning("Inventaire : {M}", ex.Message); }
+                    var health = await Task.Run(() => HealthCheck.Run(sensors, ct), ct);
+                    await api.Health(health, ct);
+                    r = new JsonObject { ["ok"] = true, ["benchmark"] = health["benchmark"]?.DeepClone() };
                     break;
                 case "agent_update":
                     if (frames.Current is not null) throw new InvalidOperationException("Une partie est en cours : mise à jour reportée (relance-la après la partie).");

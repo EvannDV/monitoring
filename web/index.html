@@ -12,7 +12,7 @@
         content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.github.com; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#06070c">
+  <meta name="theme-color" content="#05060a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -28,46 +28,46 @@
   <script src="js/main.js" type="module"></script>
 </head>
 <body class="booting">
-  <div class="backdrop" aria-hidden="true"></div>
+  <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
   <!-- ======================================================= Authentification -->
   <main id="view-auth" class="auth" hidden>
-    <div class="card auth-card">
+    <div class="glass auth-card">
       <div class="brand"><span class="brand-logo" data-icon="pulse"></span> PC Monitor</div>
 
-      <form id="form-login" class="stack" hidden novalidate>
-        <h1>Connexion</h1>
-        <p class="muted">Accès réservé. Double authentification obligatoire.</p>
+      <form id="form-login" hidden novalidate>
+        <h1>Bonjour</h1>
+        <p class="muted">Connecte-toi pour retrouver tes PC.</p>
         <label>Adresse e-mail <input type="email" name="email" autocomplete="username" required></label>
         <label>Mot de passe <input type="password" name="password" autocomplete="current-password" required></label>
-        <label class="check small"><input type="checkbox" name="remember"> Rester connecté sur cet appareil (30 jours) — seulement sur ton téléphone ou ton PC perso</label>
-        <button type="submit" class="btn primary">Se connecter</button>
+        <label class="check small"><input type="checkbox" name="remember"> Rester connecté sur cet appareil (30 jours)</label>
+        <button type="submit" class="btn primary lg">Se connecter</button>
       </form>
 
-      <form id="form-enroll" class="stack" hidden novalidate>
-        <h1>Active la double authentification</h1>
-        <p class="muted">Scanne ce QR code avec une application d'authentification (Google Authenticator, Microsoft Authenticator, Aegis, Bitwarden…), puis saisis le code à 6 chiffres.</p>
-        <div class="qr"><img id="enroll-qr" alt="QR code A2F" width="200" height="200"></div>
+      <form id="form-enroll" hidden novalidate>
+        <h1>Double authentification</h1>
+        <p class="muted">Scanne ce QR code avec une application d'authentification (Google Authenticator, Microsoft Authenticator, Bitwarden…), puis saisis le code à 6 chiffres.</p>
+        <div class="qr"><img id="enroll-qr" alt="QR code A2F" width="190" height="190"></div>
         <details class="muted small"><summary>Saisie manuelle de la clé</summary><code id="enroll-secret" class="secret"></code></details>
         <label>Code à 6 chiffres <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
-        <button type="submit" class="btn primary">Valider</button>
+        <button type="submit" class="btn primary lg">Valider</button>
         <button type="button" class="btn ghost" data-action="logout">Annuler</button>
       </form>
 
-      <form id="form-mfa" class="stack" hidden novalidate>
-        <h1>Vérification en deux étapes</h1>
+      <form id="form-mfa" hidden novalidate>
+        <h1>Vérification</h1>
         <p class="muted">Saisis le code de ton application d'authentification.</p>
         <label>Code à 6 chiffres <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
-        <button type="submit" class="btn primary">Vérifier</button>
+        <button type="submit" class="btn primary lg">Vérifier</button>
         <button type="button" class="btn ghost" data-action="logout">Se déconnecter</button>
       </form>
 
-      <form id="form-password" class="stack" hidden novalidate>
+      <form id="form-password" hidden novalidate>
         <h1>Nouveau mot de passe</h1>
         <p class="muted">Ton mot de passe est provisoire. Choisis-en un nouveau : 12 caractères minimum, avec majuscule, minuscule, chiffre et symbole.</p>
         <label>Nouveau mot de passe <input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
         <label>Confirmation <input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label>
-        <button type="submit" class="btn primary">Enregistrer</button>
+        <button type="submit" class="btn primary lg">Enregistrer</button>
       </form>
 
       <p id="auth-error" class="error" role="alert" hidden></p>
@@ -76,54 +76,35 @@
 
   <!-- ======================================================= Application -->
   <div id="view-app" class="shell" hidden>
-    <aside class="sidebar">
-      <div class="brand"><span class="brand-logo" data-icon="pulse"></span> PC Monitor</div>
-      <nav class="nav" aria-label="Navigation principale">
-        <a href="#/" data-nav="hq"><span data-icon="user"></span> Le QG</a>
-        <a href="#/chat" data-nav="chat"><span data-icon="list"></span> Chat</a>
-        <a href="#/ranking" data-nav="ranking"><span data-icon="trophy"></span> Classements &amp; défis</a>
-        <a href="#/games" data-nav="games"><span data-icon="gamepad"></span> Jeux &amp; stats</a>
-        <div class="nav-label">Mes PC</div>
-        <a href="#/machines" data-nav="machines"><span data-icon="grid"></span> Machines</a>
-        <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span> Alertes <span class="badge crit badge-count" id="alert-count" hidden></span></a>
-        <a href="#/me" data-nav="me"><span data-icon="sliders"></span> Mon profil</a>
-        <div class="nav-label admin-only" hidden>Administration</div>
-        <a href="#/support" data-nav="support" class="admin-only" hidden><span data-icon="wrench"></span> Support IT</a>
-        <a href="#/fleet" data-nav="fleet" class="admin-only" hidden><span data-icon="layers"></span> Déploiement</a>
-        <a href="#/admin" data-nav="admin" class="admin-only" hidden><span data-icon="shield"></span> Utilisateurs &amp; agents</a>
-      </nav>
-      <div class="sidebar-foot">
-        <button type="button" class="btn ghost" id="theme-toggle"><span data-icon="contrast"></span> Thème</button>
-        <div class="me">
-          <span class="avatar" id="me-avatar"></span>
-          <div class="who"><div id="me-email" class="small"></div><div id="me-role" class="small muted"></div></div>
-          <button type="button" class="btn ghost icon" data-action="logout" title="Se déconnecter" aria-label="Se déconnecter"><span data-icon="logout"></span></button>
+    <header class="topbar">
+      <div class="nav-capsule">
+        <a class="brand" href="#/"><span class="brand-logo" data-icon="pulse"></span> PC Monitor</a>
+        <nav class="nav" aria-label="Navigation principale">
+          <a href="#/" data-nav="pcs"><span data-icon="grid"></span> Mes PC</a>
+          <a href="#/me" data-nav="me"><span data-icon="user"></span> Profil</a>
+          <a href="#/admin" data-nav="admin" class="admin-only" hidden><span data-icon="shield"></span> Admin</a>
+        </nav>
+        <div class="nav-tools">
+          <button type="button" class="btn ghost icon" id="theme-toggle" aria-label="Changer de thème" title="Thème"><span data-icon="contrast"></span></button>
+          <button type="button" class="btn ghost icon" data-action="logout" aria-label="Se déconnecter" title="Se déconnecter"><span data-icon="logout"></span></button>
         </div>
       </div>
-    </aside>
+    </header>
 
     <main class="main">
-      <div class="mobile-top">
-        <div class="brand"><span class="brand-logo" data-icon="pulse"></span> PC Monitor</div>
-        <span class="spacer"></span>
-        <button type="button" class="btn ghost icon" id="theme-toggle-m" aria-label="Changer de thème"><span data-icon="contrast"></span></button>
-        <button type="button" class="btn ghost icon" data-action="logout" aria-label="Se déconnecter"><span data-icon="logout"></span></button>
-      </div>
       <div id="install-banner" hidden></div>
       <div id="page"></div>
     </main>
 
-    <nav class="mobile-bar" aria-label="Navigation">
-      <a href="#/" data-nav="hq"><span data-icon="user"></span>QG</a>
-      <a href="#/chat" data-nav="chat"><span data-icon="list"></span>Chat</a>
-      <a href="#/ranking" data-nav="ranking"><span data-icon="trophy"></span>Top</a>
-      <a href="#/machines" data-nav="machines"><span data-icon="grid"></span>PC</a>
-      <a href="#/me" data-nav="me"><span data-icon="sliders"></span>Moi</a>
+    <nav class="tabbar" aria-label="Navigation">
+      <a href="#/" data-nav="pcs"><span data-icon="grid"></span>Mes PC</a>
+      <a href="#/me" data-nav="me"><span data-icon="user"></span>Profil</a>
+      <a href="#/admin" data-nav="admin" class="admin-only" hidden><span data-icon="shield"></span>Admin</a>
     </nav>
   </div>
 
   <dialog id="dialog">
-    <form method="dialog" class="stack">
+    <form method="dialog">
       <h2 id="dialog-title"></h2>
       <div id="dialog-body" class="stack"></div>
       <div class="dialog-actions" id="dialog-actions"><button class="btn primary" value="ok">Fermer</button></div>

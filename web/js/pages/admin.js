@@ -1,4 +1,4 @@
-/* Administration : utilisateurs, agents, Discord, journal d'audit. */
+/* Administration : utilisateurs, agents, journal d'audit. */
 import { h, put, icon, cardHead, tabs, busy, toast, dialog, confirmDialog, secretBox, statusEl, agentStatus, ago, dateTime } from "../ui.js";
 import { sb, q, rpc, adminApi, CFG } from "../supa.js";
 
@@ -9,11 +9,10 @@ export async function render(ctx) {
   const body = h("div", { class: "stack", style: { gap: "18px" } });
   put(ctx.root, 
     h("div", { class: "page-head" }, h("div", { class: "titles" },
-      h("h1", null, "Utilisateurs ", h("span", { class: "grad-text", text: "& agents" })),
+      h("span", { class: "upper", text: "Administration" }), h("h1", null, "Utilisateurs ", h("span", { class: "iris-text", text: "& PC" })),
       h("p", { class: "muted", text: "Toutes les actions sont vérifiées côté serveur (rôle admin + A2F) et journalisées." }))),
     tabs([
       { id: "users", label: "Utilisateurs", icon: "user" }, { id: "agents", label: "Agents", icon: "cpu" },
-      { id: "discord", label: "Discord", icon: "discord" }, { id: "push", label: "Notifications", icon: "bell" },
       { id: "audit", label: "Journal d'audit", icon: "list" },
     ], tab, (t) => { tab = t; show(); }),
     body);
@@ -23,8 +22,6 @@ export async function render(ctx) {
     try {
       if (tab === "users") await users(body);
       else if (tab === "agents") await agents(body);
-      else if (tab === "discord") await discord(body);
-      else if (tab === "push") await pushAdmin(body);
       else await audit(body);
     } catch (e) { body.replaceChildren(h("div", { class: "card empty", text: e.message })); }
   }
@@ -176,98 +173,6 @@ async function agents(body) {
       h("tbody", null, rows)))));
 }
 
-// ------------------------------------------------------------------ Discord
-const DISCORD_KINDS = [
-  ["temp_critical", "Température critique"], ["crash", "Plantage (BSOD, arrêt brutal, pilote GPU)"], ["offline", "PC injoignable"],
-  ["download_complete", "Téléchargement Steam terminé"], ["network_degraded", "Connexion dégradée en jeu"], ["throttling", "Throttling en jeu"],
-  ["bandwidth_hog", "Appli qui consomme la connexion en jeu"], ["disk_space", "Disque presque plein"], ["back_online", "PC de nouveau en ligne"], ["game_mode", "Mode jeu activé"],
-  ["lfg", "« Qui est chaud pour une game ? »"], ["recap", "Récap du dimanche"], ["driver_update", "Pilote installé"],
-];
-
-async function discord(body) {
-  const s = await rpc("admin_get_settings");
-  const url = h("input", { type: "password", placeholder: s.discord_webhook_set ? `Webhook configuré (${s.discord_webhook_hint}) — colle une nouvelle URL pour le remplacer` : "https://discord.com/api/webhooks/…", autocomplete: "off" });
-  const save = h("button", { type: "button", class: "btn primary" }, icon("check"), "Enregistrer");
-  const clear = h("button", { type: "button", class: "btn danger", disabled: !s.discord_webhook_set }, icon("trash"), "Retirer");
-  const test = h("button", { type: "button", class: "btn", disabled: !s.discord_webhook_set }, icon("discord"), "Envoyer un test");
-  save.addEventListener("click", () => busy(save, async () => { await rpc("admin_set_setting", { p_key: "discord_webhook", p_value: url.value.trim() }); toast("Webhook enregistré."); discord(body); }));
-  clear.addEventListener("click", () => busy(clear, async () => { await rpc("admin_set_setting", { p_key: "discord_webhook", p_value: "" }); toast("Webhook retiré."); discord(body); }));
-  test.addEventListener("click", () => busy(test, async () => { await rpc("admin_test_discord"); toast("Message de test envoyé : vérifie ton salon Discord."); }));
-
-  const enabled = new Set(Array.isArray(s.discord_kinds) ? s.discord_kinds : DISCORD_KINDS.map(([k]) => k).filter((k) => !["back_online", "game_mode"].includes(k)));
-  const boxes = DISCORD_KINDS.map(([k, label]) => { const cb = h("input", { type: "checkbox", checked: enabled.has(k), value: k }); return [cb, h("label", { class: "check" }, cb, label)]; });
-  const saveKinds = h("button", { type: "button", class: "btn" }, icon("check"), "Enregistrer les types");
-  saveKinds.addEventListener("click", () => busy(saveKinds, async () => {
-    await rpc("admin_set_setting", { p_key: "discord_kinds", p_value: boxes.filter(([cb]) => cb.checked).map(([cb]) => cb.value) });
-    toast("Types d'alertes enregistrés.");
-  }));
-
-  body.replaceChildren(
-    h("div", { class: "card" }, cardHead("Webhook Discord", "discord", s.discord_webhook_set ? h("span", { class: "badge good", text: "configuré" }) : h("span", { class: "badge", text: "non configuré" })),
-      h("div", { class: "stack" },
-        h("p", { class: "muted small", text: "Dans Discord : Paramètres du salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL. L'URL est stockée côté serveur et n'est plus jamais réaffichée ; les notifications partent de Supabase, pas des PC." }),
-        url, h("div", { class: "row" }, save, test, h("span", { class: "spacer" }), clear))),
-    h("div", { class: "card" }, cardHead("Récap & badges", "sparkles"),
-      h("p", { class: "muted small", text: "Le récap est publié automatiquement chaque dimanche à 19 h UTC dans le chat (et sur Discord) ; les badges sont recalculés toutes les 15 min. Tu peux forcer les deux maintenant." }),
-      (() => { const b = h("button", { type: "button", class: "btn" }, icon("sparkles"), "Publier le récap maintenant"); b.addEventListener("click", () => busy(b, async () => { await rpc("admin_run_recap"); toast("Récap publié dans le chat."); })); return b; })()),
-    h("div", { class: "card" }, cardHead("Quelles alertes envoyer ?", "bell"),
-      h("div", { class: "grid g2", style: { gap: "10px" } }, boxes.map(([, l]) => l)),
-      h("div", { class: "row", style: { marginTop: "14px" } }, saveKinds)));
-}
-
-// ------------------------------------------------------------------ notifications push
-const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
-
-async function pushAdmin(body) {
-  const st = await rpc("admin_push_status");
-  const fnUrl = `${CFG.supabaseUrl.replace(/\/$/, "")}/functions/v1/push`;
-  const keyOk = typeof CFG.vapidPublicKey === "string" && /^[A-Za-z0-9_-]{86,88}$/.test(CFG.vapidPublicKey);
-  const keysHost = h("div", { class: "stack" });
-
-  const gen = h("button", { type: "button", class: "btn" + (keyOk ? "" : " primary") }, icon("shield"), keyOk ? "Générer de nouvelles clés" : "Générer les clés");
-  gen.addEventListener("click", () => busy(gen, async () => {
-    if (keyOk && !(await confirmDialog("Nouvelles clés", "Tous les appareils déjà abonnés devront réactiver les notifications. Continuer ?", "Générer", true))) return;
-    // Générées dans CE navigateur : la clé privée n'est envoyée nulle part.
-    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
-    const jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
-    const pub = new Uint8Array([4, ...unb64u(jwk.x), ...unb64u(jwk.y)]);
-    keysHost.replaceChildren(
-      h("div", { class: "callout warn" }, icon("shield"), h("span", { text: "La clé privée n'est affichée qu'ici et maintenant : copie-la directement dans Supabase, ne la mets JAMAIS dans config.js ni dans le dépôt." })),
-      h("p", { class: "small", text: "1. Clé publique → web/js/config.js (vapidPublicKey) ET secret Supabase VAPID_PUBLIC_KEY :" }), secretBox(b64u(pub)),
-      h("p", { class: "small", text: "2. Clé privée → secret Supabase VAPID_PRIVATE_KEY uniquement :" }), secretBox(jwk.d));
-  }));
-
-  const activate = h("button", { type: "button", class: "btn primary" }, icon("check"), st.configured ? "Réactiver l'envoi" : "Activer l'envoi");
-  activate.addEventListener("click", () => busy(activate, async () => {
-    await rpc("admin_setup_push", { p_function_url: fnUrl, p_anon_key: CFG.supabaseKey });
-    toast("Envoi activé : la base appellera la fonction « push » à chaque notification.");
-    pushAdmin(body);
-  }));
-  const test = h("button", { type: "button", class: "btn" }, icon("bell"), "M'envoyer un test");
-  test.addEventListener("click", () => busy(test, async () => {
-    const n = await rpc("test_my_push");
-    toast(n ? `Test envoyé vers ${n} appareil(s).` : "Aucun appareil abonné : active d'abord les notifications dans Mon profil.", !n);
-  }));
-
-  const kpi = (label, v) => h("div", { class: "card kpi" }, h("span", { class: "k", text: label }), h("span", { class: "v", text: String(v) }));
-  const step = (n, title, ok, ...content) => h("div", { class: "card stack" },
-    cardHead(`${n}. ${title}`, ok ? "check" : "clock", h("span", { class: "badge " + (ok ? "good" : ""), text: ok ? "fait" : "à faire" })), ...content);
-
-  body.replaceChildren(
-    h("div", { class: "kpis" }, kpi("Appareils abonnés", st.devices), kpi("Potes équipés", st.users), kpi("En attente", st.pending), kpi("Envoyées (24 h)", st.sent_24h)),
-    step(1, "Clés VAPID", keyOk,
-      h("p", { class: "muted small", text: "Une paire de clés identifie ton serveur auprès d'Apple, Google et Microsoft. Génère-la ici (dans ton navigateur), puis : clé publique dans config.js (et commit), les deux en secrets Supabase (Edge Functions → Secrets)." }),
-      keyOk ? h("p", { class: "small" }, "Clé publique actuelle : ", h("code", { class: "mono", text: CFG.vapidPublicKey.slice(0, 16) + "…" })) : null,
-      h("div", { class: "row" }, gen), keysHost),
-    step(2, "Fonction « push »", st.sent_24h > 0,
-      h("p", { class: "muted small", text: "Supabase → Edge Functions → Deploy a new function → nom « push » → colle le contenu de supabase/functions/push/index.ts → Deploy. Garde « Verify JWT » activé." })),
-    step(3, "Activer l'envoi", st.configured,
-      !st.pg_net ? h("div", { class: "callout warn" }, icon("alert"), h("span", { text: "Extension pg_net absente : active-la (Database → Extensions → pg_net), sinon aucune notification ne part." })) : null,
-      h("p", { class: "muted small", text: "Enregistre l'adresse de la fonction en base et génère un secret partagé (jamais affiché). Ensuite, chaque ping, appel ou alerte part tout seul." }),
-      h("div", { class: "row" }, activate, test)));
-}
-
 // ------------------------------------------------------------------ audit
 const AUDIT = {
   "agent.create": "Agent créé", "agent.rotate_token": "Token régénéré", "agent.revoke": "Agent révoqué", "agent.unrevoke": "Agent réactivé",
@@ -275,7 +180,7 @@ const AUDIT = {
   "user.reset_password": "Mot de passe réinitialisé", "user.reset_mfa": "A2F réinitialisée", "user.disable": "Utilisateur désactivé",
   "user.enable": "Utilisateur réactivé", "user.delete": "Utilisateur supprimé", "user.password_changed": "Mot de passe changé",
   "access.grant": "Accès accordé", "access.revoke": "Accès retiré", "policy.set": "Politique modifiée", "command.queue": "Commande envoyée",
-  "settings.discord_webhook": "Webhook Discord modifié", "settings.discord_kinds": "Types d'alertes Discord", "maintenance.cleaned": "Dépoussiérage noté", "settings.push": "Notifications push configurées",
+  "settings.discord_webhook": "Webhook Discord modifié", "settings.discord_kinds": "Types d'alertes Discord", "maintenance.cleaned": "Dépoussiérage noté", "certificate.create": "Certificat créé", "certificate.revoke": "Certificat désactivé",
 };
 
 async function audit(body) {

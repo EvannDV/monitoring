@@ -1,9 +1,7 @@
-/* PC Monitor — point d'entrée : authentification (mot de passe + A2F), routeur, thème. */
+/* PC Monitor — point d'entrée : authentification (mot de passe + A2F), navigation, thème. */
 import { $, $$, h, hydrateIcons, toast, busy, errMsg } from "./ui.js";
 import { sb, CFG, state, isAdmin, rpc, q, rememberedUntil, setRemember } from "./supa.js";
-import { checkNewPings } from "./pings.js";
-import { registerServiceWorker, isStandalone, isIOS, isMobile, canPromptInstall, promptInstall, pushState } from "./push.js";
-import { pruneCharts, redrawAll } from "./charts.js";
+import { registerServiceWorker, isStandalone, isIOS, isMobile, canPromptInstall, promptInstall } from "./pwa.js";
 
 // ------------------------------------------------------------ anti-iframe (clickjacking)
 if (window.top !== window.self) {
@@ -137,61 +135,34 @@ sb.auth.onAuthStateChange((event) => {
   if (event === "SIGNED_OUT" && state.user) { state.user = null; showAuth("#form-login", "Session terminée."); }
 });
 
+
 // ============================================================ APPLICATION
 function startApp() {
   $("#view-auth").hidden = true;
   $("#view-app").hidden = false;
-  const email = state.user.email || "";
-  $("#me-email").textContent = email;
-  $("#me-role").textContent = isAdmin() ? "Administrateur" : "Lecteur";
-  $("#me-avatar").textContent = (email[0] || "?").toUpperCase();
   for (const e of $$(".admin-only")) e.hidden = !isAdmin();
-  refreshAlertCount();
   route();
   installBanner();
 }
 
-// Téléphone : proposer d'installer l'app (indispensable pour les notifications sur iPhone).
-async function installBanner() {
+// Téléphone : proposer d'installer l'app sur l'écran d'accueil.
+function installBanner() {
   const host = $("#install-banner");
   let dismissed = 0;
   try { dismissed = parseInt(localStorage.getItem("pcm-install-dismissed"), 10) || 0; } catch { /* ignore */ }
-  if (!isMobile() || Date.now() - dismissed < 14 * 864e5) return;
+  if (!isMobile() || isStandalone() || Date.now() - dismissed < 14 * 864e5) return;
   const close = h("button", { type: "button", class: "btn ghost icon sm", attrs: { "aria-label": "Masquer" } }, h("span", { text: "✕" }));
   close.addEventListener("click", () => { host.hidden = true; try { localStorage.setItem("pcm-install-dismissed", String(Date.now())); } catch { /* ignore */ } });
-  let body;
-  if (!isStandalone()) {
-    if (isIOS()) {
-      body = [h("strong", { text: "Installe l'app sur ton iPhone" }),
-        h("span", { class: "small muted", text: "Dans Safari : touche Partager (carré avec une flèche) → « Sur l'écran d'accueil ». Les notifications (pings, appels, alertes) ne marchent qu'une fois l'app installée." })];
-    } else {
-      const btn = h("button", { type: "button", class: "btn primary sm", text: "Installer" });
-      btn.addEventListener("click", async () => { if (await promptInstall()) host.hidden = true; else toast("Menu ⋮ du navigateur → « Installer l'application ».", true); });
-      body = [h("strong", { text: "Installe l'app sur ton téléphone" }),
-        h("span", { class: "small muted", text: canPromptInstall() ? "Une icône sur l'écran d'accueil, et les notifications des potes." : "Menu ⋮ du navigateur → « Installer l'application » (ou « Ajouter à l'écran d'accueil »)." }),
-        canPromptInstall() ? btn : null];
-    }
-  } else {
-    if (["on", "unsupported", "not-configured", "denied"].includes(await pushState())) return;
-    body = [h("strong", { text: "Active les notifications" }),
-      h("span", { class: "small muted", text: "Pings des potes, appels « qui est chaud ? », alertes de tes PC." }),
-      h("a", { class: "btn primary sm", href: "#/me", text: "Activer" })];
-  }
-  host.replaceChildren(h("div", { class: "install-banner card" }, h("div", { class: "stack", style: { gap: "4px", flex: 1 } }, body), close));
+  const btn = h("button", { type: "button", class: "btn primary sm", text: "Installer" });
+  btn.addEventListener("click", async () => { if (await promptInstall()) host.hidden = true; else toast("Menu ⋮ du navigateur → « Installer l'application ».", true); });
+  host.replaceChildren(h("div", { class: "glass install-banner" },
+    h("div", { class: "stack", style: { gap: "4px", flex: 1 } },
+      h("strong", { text: "Ajoute PC Monitor à ton écran d'accueil" }),
+      h("span", { class: "small muted", text: isIOS() ? "Dans Safari : bouton Partager → « Sur l'écran d'accueil »." : canPromptInstall() ? "Une icône, comme une vraie app." : "Menu ⋮ du navigateur → « Installer l'application »." }),
+      !isIOS() && canPromptInstall() ? btn : null),
+    close));
   host.hidden = false;
 }
-
-async function refreshAlertCount() {
-  try {
-    const { count } = await sb.from("alerts").select("id", { count: "exact", head: true })
-      .eq("acknowledged", false).neq("severity", "info").gt("ts", new Date(Date.now() - 7 * 864e5).toISOString());
-    const b = $("#alert-count");
-    b.hidden = !count;
-    b.textContent = count > 99 ? "99+" : String(count || "");
-  } catch { /* ignore */ }
-}
-setInterval(() => state.user && !document.hidden && refreshAlertCount(), 60e3);
-setInterval(checkNewPings, 8e3);   // ping reçu pendant qu'on est sur le site
 
 // ------------------------------------------------------------ contexte de page
 let current = null;
@@ -218,7 +189,6 @@ function makeCtx(root) {
       ctx.timers.push(setInterval(run, msec));
     },
     onLeave(fn) { ctx.leave.push(fn); },
-    refreshAlerts: refreshAlertCount,
   };
   ctx.leave.push(() => (ctx.alive = false));
   return ctx;
@@ -226,21 +196,9 @@ function makeCtx(root) {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROUTES = [
-  { re: /^#\/?$/, nav: "hq", load: () => import("./pages/hq.js") },
-  { re: /^#\/chat$/, nav: "chat", load: () => import("./pages/chat.js") },
-  { re: /^#\/u\/([^/]+)$/, nav: "hq", load: () => import("./pages/profile.js"), check: (m) => UUID.test(m[1]) },
+  { re: /^#\/?$/, nav: "pcs", load: () => import("./pages/machines.js") },
+  { re: /^#\/m\/([^/]+)(?:\/(\w+))?$/, nav: "pcs", load: () => import("./pages/machine.js"), check: (m) => UUID.test(m[1]) },
   { re: /^#\/me$/, nav: "me", load: () => import("./pages/me.js") },
-  { re: /^#\/machines$/, nav: "machines", load: () => import("./pages/overview.js") },
-  { re: /^#\/m\/([^/]+)(?:\/(\w+))?$/, nav: "machines", load: () => import("./pages/machine.js"), check: (m) => UUID.test(m[1]) },
-  { re: /^#\/games$/, nav: "games", load: () => import("./pages/games.js") },
-  { re: /^#\/session\/(\d+)$/, nav: "games", load: () => import("./pages/session.js") },
-  { re: /^#\/ranking$/, nav: "ranking", load: () => import("./pages/ranking.js") },
-  { re: /^#\/challenge\/(\d+)$/, nav: "ranking", load: () => import("./pages/challenge.js") },
-  { re: /^#\/wrapped(?:\/(\d{4}))?$/, nav: "chat", load: () => import("./pages/wrapped.js") },
-  { re: /^#\/compare(?:\/([^/]+)\/([^/]+))?$/, nav: "ranking", load: () => import("./pages/compare.js"), check: (m) => !m[1] || (UUID.test(m[1]) && UUID.test(m[2])) },
-  { re: /^#\/alerts$/, nav: "alerts", load: () => import("./pages/alerts.js") },
-  { re: /^#\/support$/, nav: "support", load: () => import("./pages/support.js"), admin: true },
-  { re: /^#\/fleet$/, nav: "fleet", load: () => import("./pages/fleet.js"), admin: true },
   { re: /^#\/admin$/, nav: "admin", load: () => import("./pages/admin.js"), admin: true },
 ];
 
@@ -259,7 +217,6 @@ async function route() {
 
   const root = h("div", { class: "page" });
   $("#page").replaceChildren(root);
-  pruneCharts();
   const ctx = makeCtx(root);
   current = ctx;
   try {
@@ -278,16 +235,16 @@ window.addEventListener("hashchange", () => state.user && route());
 (function theme() {
   let t = null;
   try { t = localStorage.getItem("pcm-theme"); } catch { /* ignore */ }
-  if (t === "light") document.documentElement.dataset.theme = "light";
-  const toggle = () => {
-    const light = document.documentElement.dataset.theme === "light";
-    if (light) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = "light";
-    try { localStorage.setItem("pcm-theme", light ? "dark" : "light"); } catch { /* ignore */ }
-    $('meta[name="theme-color"]').content = light ? "#06070c" : "#eef1f7";
-    redrawAll();
+  const apply = (light) => {
+    if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+    $('meta[name="theme-color"]').content = light ? "#eef1f8" : "#05060a";
   };
-  $("#theme-toggle").addEventListener("click", toggle);
-  $("#theme-toggle-m").addEventListener("click", toggle);
+  apply(t === "light");
+  $("#theme-toggle").addEventListener("click", () => {
+    const light = document.documentElement.dataset.theme !== "light";
+    apply(light);
+    try { localStorage.setItem("pcm-theme", light ? "light" : "dark"); } catch { /* ignore */ }
+  });
 })();
 
 // ============================================================ démarrage
@@ -299,4 +256,4 @@ if (!CFG || /VOTRE-PROJET/.test(CFG.supabaseUrl)) {
   resolveAuthState().catch((e) => showAuth("#form-login", errMsg(e)));
 }
 
-export { q };
+export { q, rpc };

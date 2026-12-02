@@ -73,6 +73,21 @@ const ICONS = {
   sparkles: ["M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"],
   download: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5", "M12 15V3"],
   user: ["M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],
+  seal: ["M12 2l2.4 1.8 3-.3 1 2.8 2.6 1.6-.6 2.9 1.2 2.7-2.2 2 -.3 3-2.9.6-1.6 2.6-2.8-1-2.8 1-1.6-2.6-2.9-.6-.3-3-2.2-2 1.2-2.7-.6-2.9 2.6-1.6 1-2.8 3 .3z", "m8.5 12 2.5 2.5 4.5-5"],
+  tag: ["M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z", "M7.5 7.5h.01"],
+  euro: ["M18 7a7 7 0 1 0 0 10", "M4 10h10", "M4 14h9"],
+  share: ["M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", "m16 6-4-4-4 4", "M12 2v13"],
+  link: ["M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7", "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"],
+  copy: ["M9 9h11v11H9z", "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"],
+  calendar: ["M3 5h18v16H3z", "M16 3v4", "M8 3v4", "M3 11h18"],
+  battery: ["M2 7h16v10H2z", "M22 11v2", "M6 10v4", "M10 10v4"],
+  heart: ["M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z"],
+  upgrade: ["M12 19V5", "m5 12 7-7 7 7"],
+  laptop: ["M4 5h16v11H4z", "M2 19h20"],
+  desktop: ["M3 4h18v12H3z", "M8 20h8", "M12 16v4"],
+  external: ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"],
+  plus: ["M12 5v14", "M5 12h14"],
+  key: ["M21 2l-2 2", "M15.5 7.5l3 3L22 7l-3-3", "M11.4 12.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z", "m11.4 12.6 4.1-4.1"],
   discord: ["M8 12h.01", "M16 12h.01", "M7.5 7.5c3-1 6-1 9 0", "M7 16.5c3 1 7 1 10 0", "M15.5 17l1 2c2-.6 3.6-1.6 5-3 .4-4.6-.7-8.6-3-12-1.3-.6-2.6-1-4-1.2l-.7 1.5", "M8.5 17l-1 2c-2-.6-3.6-1.6-5-3-.4-4.6.7-8.6 3-12 1.3-.6 2.6-1 4-1.2l.7 1.5"],
 };
 
@@ -212,123 +227,6 @@ export function agentStatus(a, offlineAfter) {
   if (age > offlineAfter) return ["off", "Hors ligne"];
   if (a.game_name) return ["play", "En jeu"];
   return ["good", "En ligne"];
-}
-
-export const BOTTLENECK = {
-  gpu: { label: "Limité par le GPU", tip: "La carte graphique tourne à fond : c'est normal et souhaitable en jeu. Pour plus de FPS : baisse la résolution ou les réglages graphiques, ou active DLSS/FSR." },
-  cpu: { label: "Limité par le CPU", tip: "Le GPU attend le processeur. Baisser les réglages graphiques n'aidera pas beaucoup : réduis plutôt la distance d'affichage ou la densité de foule, ferme les applis en arrière-plan, ou monte la résolution sans perte de FPS." },
-  balanced: { label: "Équilibré", tip: "CPU et GPU se partagent la limite : la configuration est bien équilibrée pour ce jeu." },
-  capped: { label: "FPS plafonnés", tip: "Un limiteur (V-Sync, G-Sync, limiteur du jeu ou du pilote) bride les FPS : ni le CPU ni le GPU ne sont à fond." },
-  unknown: { label: "Analyse en cours", tip: "Pas encore assez d'images analysées." },
-};
-
-// ---------------------------------------------------------------- jauge circulaire
-let gradId = 0;
-/**
- * Jauge à 270° animée. kind : "load" (dégradé de marque) ou "temp" (couleur selon le seuil).
- * Renvoie {el, set(value, sub)}.
- */
-export function gauge(label, unit, { max = 100, kind = "load", warn = 75, crit = 88, iconName } = {}) {
-  const id = "g" + ++gradId;
-  const R = 52, C = 2 * Math.PI * R, ARC = C * 0.75;
-  const svg = document.createElementNS(SVGNS, "svg");
-  svg.setAttribute("viewBox", "0 0 132 132");
-  const defs = document.createElementNS(SVGNS, "defs");
-  const lg = document.createElementNS(SVGNS, "linearGradient");
-  lg.setAttribute("id", id); lg.setAttribute("x1", "0"); lg.setAttribute("y1", "1"); lg.setAttribute("x2", "1"); lg.setAttribute("y2", "0");
-  for (const [o, c] of [["0", "#22d3ee"], ["0.55", "#818cf8"], ["1", "#c084fc"]]) {
-    const s = document.createElementNS(SVGNS, "stop"); s.setAttribute("offset", o); s.setAttribute("stop-color", c); lg.append(s);
-  }
-  defs.append(lg); svg.append(defs);
-  const mk = (cls) => {
-    const c = document.createElementNS(SVGNS, "circle");
-    c.setAttribute("cx", "66"); c.setAttribute("cy", "66"); c.setAttribute("r", String(R));
-    c.setAttribute("fill", "none"); c.setAttribute("stroke-width", "10"); c.setAttribute("stroke-linecap", "round");
-    c.setAttribute("stroke-dasharray", `${ARC} ${C}`);
-    c.setAttribute("transform", "rotate(135 66 66)");
-    c.setAttribute("class", cls);
-    return c;
-  };
-  const track = mk("track"), arc = mk("arc");
-  arc.setAttribute("stroke-dashoffset", String(ARC));
-  arc.setAttribute("stroke", `url(#${id})`);
-  svg.append(track, arc);
-
-  const val = h("div", { class: "gauge-val" }, "—");
-  const sub = h("div", { class: "gauge-sub" });
-  const foot = h("div", { class: "gauge-foot" });
-  const el = h("div", { class: "card gauge" },
-    h("div", { class: "gauge-ring" }, svg, h("div", { class: "gauge-center" }, val, sub)),
-    h("div", { class: "gauge-label" }, iconName ? h("span", { style: { display: "inline-flex", verticalAlign: "-3px", marginRight: "6px", color: "var(--brand)" } }, icon(iconName)) : null, label),
-    foot);
-  el.querySelector(".gauge-label svg")?.setAttribute("width", "15");
-  el.querySelector(".gauge-label svg")?.setAttribute("height", "15");
-
-  return {
-    el,
-    set(v, subText, footNode) {
-      const ok = isNum(v);
-      const frac = ok ? Math.max(0, Math.min(1, v / max)) : 0;
-      arc.setAttribute("stroke-dashoffset", String(ARC * (1 - frac)));
-      if (kind === "temp" && ok) {
-        const col = v >= crit ? "var(--crit)" : v >= warn ? "var(--warn)" : "var(--good)";
-        arc.setAttribute("stroke", col);
-        arc.style.setProperty("--arc-glow", v >= warn ? col : "transparent");
-      } else {
-        arc.style.setProperty("--arc-glow", ok && v > 85 ? "rgba(129,140,248,.6)" : "rgba(34,211,238,.35)");
-      }
-      val.replaceChildren(ok ? fmt(v) : "—", unit ? h("small", { text: unit }) : null);
-      sub.textContent = subText || "";
-      foot.replaceChildren(footNode || (kind === "temp" && ok ? statusEl(tempLevel(v, warn, crit)) : ""));
-    },
-  };
-}
-
-export function meter(v, warnAt = 75, critAt = 90) {
-  const lvl = v >= critAt ? " crit" : v >= warnAt ? " warn" : "";
-  return h("div", { class: "meter" + lvl }, h("span", { style: { width: Math.max(0, Math.min(100, v || 0)) + "%" } }));
-}
-
-// ---------------------------------------------------------------- jaquettes
-const PALETTES = [["#0ea5e9", "#6366f1"], ["#8b5cf6", "#ec4899"], ["#f97316", "#e11d48"], ["#10b981", "#0ea5e9"], ["#f59e0b", "#ef4444"], ["#6366f1", "#22d3ee"]];
-export function steamAppId(key) { const m = /^steam:(\d{1,10})$/.exec(key || ""); return m ? m[1] : null; }
-
-/** Jaquette du jeu : image Steam si possible, sinon dégradé + initiales. */
-export function cover(key, name, small) {
-  const el = h("div", { class: "cover" + (small ? " sm" : "") });
-  const appid = steamAppId(key);
-  let hash = 0;
-  for (const ch of key || name || "") hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const [a, b] = PALETTES[hash % PALETTES.length];
-  el.style.backgroundImage = `linear-gradient(135deg, ${a}, ${b})`;
-  if (appid) {
-    const img = new Image();
-    img.referrerPolicy = "no-referrer";
-    img.onload = () => { el.style.backgroundImage = `url("https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg")`; el.textContent = ""; };
-    img.src = `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`;
-  }
-  el.textContent = (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-  return el;
-}
-export function heroImage(key) {
-  const appid = steamAppId(key);
-  return appid ? `url("https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/library_hero.jpg")` : null;
-}
-
-export const LAUNCHERS = { steam: "Steam", epic: "Epic Games", gog: "GOG", battlenet: "Battle.net", ea: "EA app", ubisoft: "Ubisoft Connect", riot: "Riot", rockstar: "Rockstar", bethesda: "Bethesda", minecraft: "Minecraft" };
-
-/** Anime un nombre (compteur) vers une valeur. */
-export function tween(el, to, format = fmt, dur = 600) {
-  const from = parseFloat(el.dataset.v || "0");
-  el.dataset.v = String(to);
-  if (!isNum(to) || !isNum(from) || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = format(to); return; }
-  const t0 = performance.now();
-  const step = (t) => {
-    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-    el.textContent = format(from + (to - from) * e);
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
 }
 
 export function cardHead(title, iconName, ...extra) {

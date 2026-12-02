@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!--
+    Politique de sécurité stricte : aucun script inline ni tiers ; connexions limitées
+    à Supabase ; images : ce site + jaquettes Steam. (GitHub Pages ne permet pas
+    d'envoyer d'en-têtes HTTP : la CSP est donc posée ici.)
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.cloudflare.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.akamai.steamstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.github.com; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Certificat de santé vérifié d'un PC d'occasion : configuration, disques, batterie, températures et performances relevés par PC Monitor.">
+  <meta name="theme-color" content="#05060a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PC Monitor">
+  <title>Certificat de santé · PC Monitor</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/supabase-2.120.0.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/cert.js" type="module"></script>
+</head>
+<body class="booting">
+  <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <main class="public" id="cert">
+    <div class="public-top">
+      <span class="brand"><span class="brand-logo" data-icon="pulse"></span> PC Monitor</span>
+      <span class="spacer"></span>
+      <span id="seal-slot"></span>
+    </div>
+    <div id="cert-body" class="stack cert-body">
+      <div class="card skel tall"></div>
+      <div class="grid g2"><div class="card skel"></div><div class="card skel"></div></div>
+    </div>
+    <p class="public-foot">Certificat généré automatiquement par l'agent PC Monitor installé sur ce PC.</p>
+  </main>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
