@@ -90,7 +90,14 @@ export function parseEstimate(text: string) {
 }
 
 /** Traduit une erreur de l'API Gemini en message clair ; tryNext : un autre modèle peut réussir. */
-export function geminiError(status: number, body: string): { message: string; tryNext: boolean } {
+export function geminiError(status: number, body: string): { message: string; tryNext: boolean; detail: string } {
+  const r = geminiErrorCore(status, body);
+  let raw = "";
+  try { raw = String(JSON.parse(body)?.error?.message ?? ""); } catch { raw = body; }
+  return { ...r, detail: `${status} ${raw}`.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 400) };
+}
+
+function geminiErrorCore(status: number, body: string): { message: string; tryNext: boolean } {
   let msg = "", quotaId = "", retry = "";
   try {
     const e = JSON.parse(body)?.error ?? {};
@@ -101,10 +108,11 @@ export function geminiError(status: number, body: string): { message: string; tr
     }
   } catch { /* corps non JSON */ }
   if (status === 429) {
-    const seconds = parseInt(retry, 10);
+    const seconds = Math.ceil(parseFloat(retry || (msg.match(/retry in ([\d.]+)\s*s/i)?.[1] ?? "")));
     if (/limit: ?0\b/.test(msg)) return { message: "Sur Gemini 3.5, la recherche Google n'est pas incluse dans l'offre gratuite : active la facturation sur Google AI Studio (Projet → Billing), c'est quelques centimes par estimation.", tryNext: true };
-    if (/PerDay/i.test(quotaId)) return { message: "Quota gratuit de Gemini épuisé pour aujourd'hui : réessaie demain (ou active la facturation sur Google AI Studio).", tryNext: true };
-    return { message: `Trop de demandes à Gemini en même temps : réessaie dans ${Number.isFinite(seconds) ? seconds + " s" : "une minute"}.`, tryNext: true };
+    if (/PerDay|per day|daily/i.test(quotaId + " " + msg)) return { message: "Quota gratuit de Gemini épuisé pour aujourd'hui : réessaie demain, ou active la facturation sur Google AI Studio (quelques centimes par estimation).", tryNext: false };
+    if (/search|grounding/i.test(quotaId + " " + msg)) return { message: "Quota de recherche Google de Gemini atteint : active la facturation sur Google AI Studio, ou réessaie plus tard.", tryNext: false };
+    return { message: `Gemini limite le nombre de demandes (offre gratuite) : réessaie dans ${Number.isFinite(seconds) ? seconds + " s" : "une minute"}, ou active la facturation sur Google AI Studio.`, tryNext: false };
   }
   if (status === 404) return { message: "Gemini 3.5 Flash-Lite / Flash introuvable pour cette clé : vérifie dans Google AI Studio les modèles disponibles, et mets le nom exact dans le secret GEMINI_MODEL.", tryNext: true };
   if (status === 400 && /api key/i.test(msg)) return { message: "Clé Gemini invalide : vérifie le secret GEMINI_API_KEY.", tryNext: false };
@@ -190,14 +198,14 @@ async function handler(req: Request): Promise<Response> {
     tools: [{ google_search: {} }],
     generationConfig: { temperature: 0.2 },
   });
-  let g: Response | null = null, model = "", failure = "";
+  let g: Response | null = null, model = "", failure = "", detail = "";
   for (const m of models) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
       method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, body: request,
     });
     if (r.ok) { g = r; model = m; break; }
     const info = geminiError(r.status, await r.text().catch(() => ""));
-    failure ||= info.message;
+    if (!failure) { failure = info.message; detail = `${m} → ${info.detail}`; }
     if (!info.tryNext) break;   // clé invalide, requête refusée… : inutile d'essayer un autre modèle
   }
   if (!g) {
@@ -205,7 +213,7 @@ async function handler(req: Request): Promise<Response> {
     await fetch(`${url}/rest/v1/ai_estimate_log?agent_id=eq.${body.agent_id}&at=gte.${encodeURIComponent(new Date(Date.now() - 120e3).toISOString())}`, {
       method: "DELETE", headers: { "apikey": service, "Authorization": `Bearer ${service}` },
     }).then((r) => r.body?.cancel()).catch(() => {});
-    return json({ error: failure || "Gemini n'a pas répondu." }, 502, origin);
+    return json({ error: failure || "Gemini n'a pas répondu.", detail }, 502, origin);
   }
   const out = await g.json();
   const cand = out?.candidates?.[0];

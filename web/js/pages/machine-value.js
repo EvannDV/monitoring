@@ -1,5 +1,5 @@
 /* « Combien vaut mon PC ? » : estimation de revente, meilleure upgrade pour un budget, garanties. */
-import { h, put, fill, icon, busy, toast, seg, dateOnly, dateTime, secretBox } from "../ui.js";
+import { h, put, fill, icon, busy, toast, seg, dateOnly, dateTime, secretBox, dialog } from "../ui.js";
 import { sb, q, rpc } from "../supa.js";
 import { loadPrices, pcFrom, estimateValue, bestUpgrades, warranty, euro } from "../valuation.js";
 
@@ -38,9 +38,16 @@ export async function render(ctx) {
       btn.lastChild.textContent = "Recherche des annonces du jour…";
       const { data, error } = await sb.functions.invoke("estimate", { body: { agent_id: ctx.agent.id } });
       if (error) {
-        let msg = "L'estimation IA n'est pas disponible pour le moment.";
-        try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch { /* fonction non déployée */ }
-        throw new Error(msg);
+        let msg = "L'estimation IA n'est pas disponible pour le moment.", detail = "";
+        try { const j = await error.context.json(); if (j?.error) msg = j.error; detail = j?.detail || ""; } catch { /* fonction non déployée */ }
+        if (!detail) throw new Error(msg);
+        // Message clair + réponse exacte de Google (utile pour savoir quelle limite bloque).
+        await dialog("Estimation IA impossible", [
+          h("p", { text: msg }),
+          h("p", { class: "small muted", text: "Réponse de Google :" }),
+          h("code", { class: "secret", text: detail }),
+        ]);
+        return;
       }
       ai = data;
       toast("Prix du marché du jour mis à jour.");
