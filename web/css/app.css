@@ -554,3 +554,4 @@ dialog form { display: grid; gap: 16px; }
   .timeline .t-date { grid-column: 2; }
 }
 .card.empty > svg { width: 30px; height: 30px; color: var(--text-3); }
+.badge svg { width: 13px; height: 13px; flex: none; }

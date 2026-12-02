@@ -83,7 +83,15 @@ async function render(c) {
         h("li", { text: "Pour être sûr que rien n'a changé depuis, demande au vendeur de refaire l'analyse devant toi : un nouveau lien est créé en une minute." })),
       h("div", { class: "tiny faint", text: `Identifiant : ${c.id}` })));
 
-  if (c.show_value) {
+  const ai = d.value_ai;
+  if (c.show_value && ai?.high > 0) {
+    fill(valueHost, h("div", { class: "card stack" },
+      h("div", { class: "card-head" }, h("span", { class: "ico" }, icon("euro")), h("h2", { text: "Prix du marché" })),
+      h("div", { class: "value-big" }, `${ai.low.toLocaleString("fr-FR")} – ${ai.high.toLocaleString("fr-FR")}`, h("span", { class: "cur", text: "€" })),
+      ai.summary ? h("p", { class: "small", text: ai.summary }) : null,
+      h("p", { class: "small muted", text: `Estimation par IA (Gemini) d'après les annonces et ventes trouvées sur le web le ${dateOnly(ai.at)}. Ce n'est pas le prix demandé par le vendeur.` }),
+      d.purchase?.year ? h("p", { class: "small", text: `Acheté ${d.purchase.condition === "new" ? "neuf" : "d'occasion"} en ${d.purchase.year}.` }) : null));
+  } else if (c.show_value) {
     try {
       const prices = await loadPrices();
       const pc = pcFrom({ hardware: { ...hw, gpus: (hw.gpus || []).map((n) => ({ name: n })) }, health: { system: d.system, disks: d.disks, battery: d.battery, temps: d.temps }, purchase: { year: d.purchase?.year } });
