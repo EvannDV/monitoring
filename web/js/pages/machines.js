@@ -2,7 +2,7 @@
 import { h, put, icon } from "../ui.js";
 import { sb, q, state, isAdmin } from "../supa.js";
 import { AGENT_COLS, modelLine, specs, status } from "../pc.js";
-import { loadPrices, pcFrom, estimateValue, euro } from "../valuation.js";
+import { loadPrices, loadMarket, pcFrom, estimateValue, euro } from "../valuation.js";
 
 export async function render(ctx) {
   const grid = h("div", { class: "pc-grid" }, [1, 2].map(() => h("div", { class: "card skel", style: { height: "250px" } })));
@@ -15,23 +15,23 @@ export async function render(ctx) {
       h("a", { class: "btn", href: "#/me" }, icon("plus"), "Ajouter un PC")),
     grid, othersHost);
 
-  const prices = await loadPrices().catch(() => null);
+  const [prices, market] = await Promise.all([loadPrices().catch(() => null), loadMarket(sb)]);
   ctx.poll(async () => {
     const all = await q(sb.from("agents").select(AGENT_COLS).eq("revoked", false).order("name"));
     const mine = all.filter((a) => a.owner_id === state.user.id);
     const others = isAdmin() ? all.filter((a) => a.owner_id !== state.user.id) : [];
-    grid.replaceChildren(...(mine.length ? mine.map((a) => card(a, prices)) : [empty()]));
-    othersHost.replaceChildren(...(others.length ? [h("h2", { class: "upper", text: "Les autres PC (administration)" }), h("div", { class: "pc-grid" }, others.map((a) => card(a, prices)))] : []));
+    grid.replaceChildren(...(mine.length ? mine.map((a) => card(a, prices, market)) : [empty()]));
+    othersHost.replaceChildren(...(others.length ? [h("h2", { class: "upper", text: "Les autres PC (administration)" }), h("div", { class: "pc-grid" }, others.map((a) => card(a, prices, market)))] : []));
   }, 15e3);
 }
 
-function card(a, prices) {
+function card(a, prices, market) {
   const s = specs(a);
   const laptop = a.health?.system?.laptop;
   let value = null;
   if (prices && a.inventory?.hardware) {
     try {
-      const v = estimateValue(pcFrom({ hardware: a.inventory.hardware, health: a.health || {}, purchase: { date: a.purchase_date } }), prices);
+      const v = estimateValue(pcFrom({ hardware: a.inventory.hardware, health: a.health || {}, purchase: { date: a.purchase_date } }), prices, new Date(), market);
       if (v.mid > 0) value = v;
     } catch { /* estimation indisponible */ }
   }

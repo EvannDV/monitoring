@@ -1,6 +1,8 @@
 /* Éléments partagés autour d'un PC : statut, Boost, résumé de configuration. */
 import { h, icon, busy, toast, confirmDialog, agentStatus, statusEl } from "./ui.js";
 import { rpc, state, isAdmin, CFG } from "./supa.js";
+import { brand } from "./valuation.js";
+export { brand };
 
 export const AGENT_COLS = "id,name,owner_id,revoked,last_seen,last_ip,last_data,inventory,inventory_at,health,health_at,purchase_date,purchase_condition,purchase_price";
 
@@ -16,13 +18,6 @@ export function modelLine(a) {
   const maker = brand(sys.manufacturer);
   const kind = sys.laptop ? "Portable" : "PC fixe";
   return model ? [maker, model].filter(Boolean).join(" ") : kind + (maker && !sys.laptop ? " · carte mère " + maker : maker ? " " + maker : "");
-}
-
-export function brand(m) {
-  if (!m || /to be filled|default string|system manufacturer|^o\.?e\.?m/i.test(m)) return null;
-  const known = [[/asustek|^asus/i, "ASUS"], [/micro-star|^msi/i, "MSI"], [/gigabyte/i, "Gigabyte"], [/asrock/i, "ASRock"], [/hewlett|^hp\b/i, "HP"], [/lenovo/i, "Lenovo"], [/dell/i, "Dell"], [/acer/i, "Acer"], [/microsoft/i, "Microsoft"], [/samsung/i, "Samsung"], [/razer/i, "Razer"]];
-  const k = known.find(([re]) => re.test(m));
-  return k ? k[1] : m.replace(/,? ?(inc\.?|co\.?,? ltd\.?|corporation|international|computer)$/i, "").trim();
 }
 
 export function specs(a) {

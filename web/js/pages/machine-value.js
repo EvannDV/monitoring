@@ -1,12 +1,13 @@
 /* « Combien vaut mon PC ? » : estimation de revente, meilleure upgrade pour un budget, garanties. */
-import { h, put, fill, icon, busy, toast, seg, dateOnly, secretBox } from "../ui.js";
-import { rpc } from "../supa.js";
-import { loadPrices, pcFrom, estimateValue, bestUpgrades, warranty, euro } from "../valuation.js";
+import { h, put, fill, icon, busy, toast, seg, dateOnly, dateTime, secretBox } from "../ui.js";
+import { sb, rpc } from "../supa.js";
+import { loadPrices, loadMarket, pcFrom, estimateValue, bestUpgrades, warranty, euro, brand, usableModel, laptopKey, marketRow } from "../valuation.js";
 
 let budget = 300, market = "new";
 
 export async function render(ctx) {
   const prices = await loadPrices();
+  let market = await loadMarket(sb);
   const valueHost = h("div");
   const upgradeHost = h("div");
   const warrantyHost = h("div");
@@ -27,14 +28,36 @@ export async function render(ctx) {
       return;
     }
     const pc = pcOf();
-    fill(valueHost, valueCard(estimateValue(pc, prices), pc, ctx.agent));
-    fill(upgradeHost, upgradeCard(pc, prices));
+    fill(valueHost, valueCard(estimateValue(pc, prices, new Date(), market), pc, ctx.agent, lookup));
+    fill(upgradeHost, upgradeCard(pc, prices, market));
     fill(warrantyHost, warrantyCard(ctx, pc, draw));
   };
+  // Portable : prix du même modèle sur le marché, cherché à la demande (mis en cache 3 jours côté serveur).
+  let looking = false;
+  async function lookup(force) {
+    const pc = pcOf();
+    if (!pc.laptop || !usableModel(pc.model) || looking) return;
+    const key = laptopKey(brand(pc.manufacturer), pc.model);
+    if (!force && (marketRow(market, key) || sessionStorage.getItem("pcm-lookup:" + key))) return;
+    looking = true;
+    try { sessionStorage.setItem("pcm-lookup:" + key, "1"); } catch { /* ignore */ }
+    try {
+      const { error } = await sb.functions.invoke("market", { body: { action: "laptop", brand: brand(pc.manufacturer), model: pc.model } });
+      if (!error) { market = await loadMarket(sb); draw(); }
+    } catch { /* fonction non déployée : on garde l'estimation par la table */ }
+    finally { looking = false; }
+  }
   draw();
+  lookup(false);
 }
 
 // ------------------------------------------------------------------ valeur
+
+function sourceLine(v) {
+  if (v.market.parts) return h("div", { class: "callout good" }, icon("check"), h("span", { text:
+    `Prix du marché : ${v.market.samples} annonce${v.market.samples > 1 ? "s" : ""} d'occasion en cours sur eBay France${v.market.at ? ", relevées le " + dateTime(v.market.at) : ""}. Les pièces marquées « table » n'ont pas encore assez d'annonces.` }));
+  return h("div", { class: "callout" }, icon("info"), h("span", { text: `Prix de la table de référence (${v.updated}) : le relevé des prix du marché n'est pas encore actif ou n'a pas trouvé assez d'annonces.` }));
+}
 
 function valueCard(v, pc, a) {
   return h("div", { class: "card stack", style: { gap: "18px" } },
@@ -45,23 +68,24 @@ function valueCard(v, pc, a) {
       h("div", { class: "muted small", text: v.laptop ? "Prix de revente réaliste d'un portable d'occasion comparable." : "Prix de revente réaliste du PC complet, entre particuliers." }),
       v.retainedPct ? h("div", { class: "small", text: `Tu l'as payé ${euro(pc.purchase.price)} : il garde environ ${v.retainedPct} % de sa valeur.` }) : null),
     h("div", { class: "breakdown" }, v.parts.map((p) => h("div", { class: "line" },
-      h("div", { class: "what" }, h("span", { text: p.label }), h("small", { text: p.name + (p.known ? "" : " · pièce non reconnue, estimation prudente") })),
+      h("div", { class: "what" }, h("span", { text: p.label }), h("small", { text: p.name + (p.known ? "" : " · pièce non reconnue, estimation prudente") + (p.source === "market" ? ` · marché (${p.samples} annonces)` : p.source === "table" ? " · table" : "") })),
       h("span", { class: "amount", text: euro(p.value) })))),
     v.adjustments.length ? h("div", { class: "stack", style: { gap: "8px" } }, v.adjustments.map((x) =>
       h("div", { class: "adj" + (x.good ? " good" : "") }, h("b", { text: x.good ? "✓" : x.pct ? `${x.pct} %` : `${x.eur} €` }), h("span", { text: x.text })))) : null,
+    sourceLine(v),
     !a.health_at ? h("div", { class: "callout" }, icon("info"), h("span", { text: "Fais l'analyse (onglet Certificat de revente) : l'état réel des disques, de la batterie et du refroidissement affine l'estimation." })) : null,
-    h("p", { class: "tiny faint", text: `Estimation indicative à partir des prix d'occasion moyens (table du ${v.updated}). L'état esthétique, les accessoires et la demande locale peuvent la faire varier.` }));
+    h("p", { class: "tiny faint", text: "Prix de vente réaliste ≈ 90 % du prix médian des annonces (une annonce se vend en général un peu sous son prix affiché). L'état esthétique, les accessoires et la demande locale peuvent le faire varier." }));
 }
 
 // ------------------------------------------------------------------ upgrade
 
-function upgradeCard(pc, prices) {
+function upgradeCard(pc, prices, marketData) {
   const amount = h("div", { class: "amount num" });
   const range = h("input", { type: "range", min: "50", max: "1500", step: "10", value: String(budget), attrs: { "aria-label": "Budget" } });
   const list = h("div", { class: "upgrades" });
   const redraw = () => {
     amount.textContent = euro(budget);
-    const { items, hint } = bestUpgrades(pc, prices, budget, market);
+    const { items, hint } = bestUpgrades(pc, prices, budget, market, marketData);
     const rows = items.map((u, i) => h("div", { class: "card upgrade" },
       h("span", { class: "rank", text: String(i + 1) }),
       h("div", { class: "stack", style: { gap: "3px" } },
