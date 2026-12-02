@@ -6,7 +6,8 @@
 //  2. Envoie à Gemini uniquement la configuration et l'état du PC (jamais nom, IP, n° de série).
 //  3. Valide strictement la réponse (nombres bornés, textes tronqués) et l'enregistre (cache).
 //
-//  Secrets : GEMINI_API_KEY (Google AI Studio), GEMINI_MODEL (facultatif), ALLOWED_ORIGIN.
+//  Secrets : GEMINI_API_KEY (Google AI Studio), GEMINI_MODEL (facultatif : par défaut Gemini 3.5 Flash-Lite,
+//  puis 3.5 Flash), ALLOWED_ORIGIN.
 // =============================================================================
 
 type Spec = {
@@ -101,16 +102,43 @@ export function geminiError(status: number, body: string): { message: string; tr
   } catch { /* corps non JSON */ }
   if (status === 429) {
     const seconds = parseInt(retry, 10);
-    if (/limit: ?0\b/.test(msg)) return { message: "Ce modèle Gemini n'inclut pas la recherche Google dans l'offre gratuite : active la facturation sur Google AI Studio, ou laisse le modèle par défaut (gemini-2.5-flash-lite).", tryNext: true };
+    if (/limit: ?0\b/.test(msg)) return { message: "Sur Gemini 3.5, la recherche Google n'est pas incluse dans l'offre gratuite : active la facturation sur Google AI Studio (Projet → Billing), c'est quelques centimes par estimation.", tryNext: true };
     if (/PerDay/i.test(quotaId)) return { message: "Quota gratuit de Gemini épuisé pour aujourd'hui : réessaie demain (ou active la facturation sur Google AI Studio).", tryNext: true };
     return { message: `Trop de demandes à Gemini en même temps : réessaie dans ${Number.isFinite(seconds) ? seconds + " s" : "une minute"}.`, tryNext: true };
   }
-  if (status === 404) return { message: "Modèle Gemini introuvable : vérifie le secret GEMINI_MODEL (ou supprime-le).", tryNext: true };
+  if (status === 404) return { message: "Gemini 3.5 Flash-Lite / Flash introuvable pour cette clé : vérifie dans Google AI Studio les modèles disponibles, et mets le nom exact dans le secret GEMINI_MODEL.", tryNext: true };
   if (status === 400 && /api key/i.test(msg)) return { message: "Clé Gemini invalide : vérifie le secret GEMINI_API_KEY.", tryNext: false };
   if (status === 403) return { message: "Clé Gemini refusée (API non activée ou clé restreinte) : vérifie-la dans Google AI Studio.", tryNext: false };
   if (status === 400 && /search|tool|grounding/i.test(msg)) return { message: "Ce modèle ne permet pas la recherche Google.", tryNext: true };
   if (status >= 500) return { message: "Gemini est indisponible pour le moment : réessaie dans quelques minutes.", tryNext: true };
   return { message: `Gemini a répondu ${status}${msg ? " : " + msg.slice(0, 160) : ""}.`, tryNext: false };
+}
+
+/**
+ * Modèles à essayer : GEMINI_MODEL s'il est défini, puis Gemini 3.5 Flash-Lite et 3.5 Flash.
+ * Les noms exacts sont lus dans la liste des modèles de la clé (ils changent avec les versions :
+ * « gemini-3.5-flash-lite », « gemini-3.5-flash-lite-preview-… »), avec les noms simples en secours.
+ */
+export async function candidateModels(key: string): Promise<string[]> {
+  const wanted = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
+  let available: string[] = [];
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": key } });
+    if (r.ok) {
+      const j = await r.json();
+      available = (j.models ?? [])
+        .filter((m: { supportedGenerationMethods?: string[] }) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+        .map((m: { name?: string }) => String(m.name ?? "").replace(/^models\//, ""));
+    } else await r.body?.cancel();
+  } catch { /* liste indisponible : noms simples */ }
+  const pick = (base: string) => {
+    // Le nom exact s'il existe, sinon une variante (préversion datée) de ce modèle, la plus récente d'abord.
+    const variants = available.filter((n) => n === base || (n.startsWith(base + "-") && !/image|tts|audio|live|native|embedding/.test(n.slice(base.length))))
+      .filter((n) => base.endsWith("-lite") || !n.startsWith(base + "-lite"))
+      .sort((a, b) => (a === base ? -1 : b === base ? 1 : b.localeCompare(a)));
+    return variants.length ? variants.slice(0, 2) : [base];
+  };
+  return [...new Set([Deno.env.get("GEMINI_MODEL"), ...wanted.flatMap(pick)].filter(Boolean) as string[])];
 }
 
 // ------------------------------------------------------------------ HTTP
@@ -154,9 +182,8 @@ async function handler(req: Request): Promise<Response> {
   }
   const spec: Spec = await begin.json();
 
-  // Modèles essayés dans l'ordre : par défaut Gemini 2.5 Flash-Lite, dont la recherche Google est incluse dans l'offre gratuite,
-  // pas sur les générations plus récentes (erreur 429 « limit: 0 » sans facturation).
-  const models = [...new Set([Deno.env.get("GEMINI_MODEL"), "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
+  // Modèles essayés dans l'ordre : Gemini 3.5 Flash-Lite, puis 3.5 Flash (voir candidateModels).
+  const models = await candidateModels(key);
   const today = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
   const request = JSON.stringify({
     contents: [{ role: "user", parts: [{ text: buildPrompt(spec, today) }] }],
