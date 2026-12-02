@@ -79,6 +79,7 @@ public sealed class Worker : BackgroundService
                  nextSteam = DateTime.UtcNow.AddSeconds(60), nextRescan = DateTime.UtcNow.AddHours(6),
                  nextDrivers = DateTime.UtcNow.AddMinutes(10), nextUpdate = DateTime.UtcNow.AddMinutes(5);
         int failures = 0;
+        foreach (var line in Updater.TakeUpdateLog()) _log.LogInformation("Mise à jour · {Line}", line.Length > 20 ? line[20..] : line);
         _log.LogInformation("Agent {V} démarré (actions à distance : {R}).", Program.Version, _cfg.AllowRemoteActions ? "autorisées" : "refusées");
 
         while (!ct.IsCancellationRequested)
@@ -143,6 +144,7 @@ public sealed class Worker : BackgroundService
                 await api.Ingest(payload, ct);
                 if (failures > 0) _log.LogInformation("Connexion rétablie.");
                 failures = 0;
+                await FlushLogs(api, ct);
 
                 // ---------------- événements en attente
                 for (int i = 0; i < 5 && _events.TryDequeue(out var ev); i++)
@@ -317,6 +319,16 @@ public sealed class Worker : BackgroundService
     /// </summary>
     private readonly SemaphoreSlim _updateLock = new(1, 1);
 
+    /// <summary>Envoie au site les messages de l'agent en attente (journal en direct).</summary>
+    private static async Task FlushLogs(SupabaseApi api, CancellationToken ct)
+    {
+        var lines = RemoteLogSink.Instance.Drain(50);
+        if (lines.Count == 0) return;
+        try { await api.Log(lines, ct); }
+        catch (ApiException ex) when (ex.Status is >= 400 and < 500 && !ex.RateLimited) { /* fonction absente (base pas à jour) : on abandonne ces lignes */ }
+        catch { RemoteLogSink.Instance.Requeue(lines); }
+    }
+
     private async Task<JsonObject?> SelfUpdate(SupabaseApi api, long? commandId, CancellationToken ct)
     {
         if (!await _updateLock.WaitAsync(0, ct)) throw new InvalidOperationException("Une mise à jour est déjà en cours.");
@@ -339,6 +351,8 @@ public sealed class Worker : BackgroundService
             try { await api.Report("command_result", new JsonObject { ["id"] = cid, ["ok"] = true, ["result"] = info.DeepClone() }, ct); }
             catch (Exception ex) { _log.LogWarning("Résultat de commande : {M}", ex.Message); }
         }
+        _log.LogInformation("Empreinte SHA-256 vérifiée : installation de la v{To} et redémarrage du service…", latest.Version.ToString(3));
+        await FlushLogs(api, ct);
         Updater.Apply(file);   // la nouvelle version arrête ce service puis prend le relais
         return null;
     }

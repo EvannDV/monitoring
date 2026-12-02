@@ -17,7 +17,7 @@ Et l'essentiel autour : comptes avec **A2F obligatoire**, profil (ajout de PC, m
 |---|---|
 | `agent/` | Agent Windows (.NET 8, un seul `.exe` autonome) et sa logique testée (`Core`, `Tests`) |
 | `web/` | Le site : `index.html` (app), `certificat.html` (page publique), `data/prices.json` (prix du marché) |
-| `supabase/migrations` | `0001` → `0009`, à exécuter dans l'ordre |
+| `supabase/migrations` | `0001` → `0010`, à exécuter dans l'ordre |
 | `supabase/functions/admin-users` | Gestion des comptes (clé service, côté serveur uniquement) |
 | `supabase/functions/estimate` | Prix du marché du jour par l'IA Gemini (recherche Google en direct) |
 
@@ -52,6 +52,13 @@ Sur l'onglet **Valeur**, le bouton **« Vérifier le prix du marché du jour »*
 ### La meilleure upgrade
 Un modèle d'équilibre processeur / carte graphique estime le gain en jeu de chaque pièce compatible (même socket pour le processeur), dans ton budget (neuf ou occasion, au choix), en déduisant la revente de l'ancienne pièce. Il propose aussi un SSD si le PC démarre sur un disque dur, de la mémoire sous 16 Go, ou un changement de plateforme quand le socket est en fin de vie. Sur un portable : uniquement mémoire et SSD.
 
+### Le journal en direct
+Sur la fiche du PC (onglet **Aperçu**), le **journal en direct** montre, toutes les 3 secondes :
+- les actions envoyées depuis le site (mise à jour de l'agent, Boost, analyse…) et leur suivi : en attente, reçue par le PC, terminée, échec avec la raison ;
+- les messages de l'agent : démarrage, commande reçue, téléchargement et vérification d'une mise à jour, redémarrage, retour arrière éventuel, erreurs de connexion.
+
+Visible seulement par le propriétaire du PC et l'admin, conservé 7 jours. Les messages de l'agent demandent la version **2.7.0** (Release `agent-v2.7.0`) et la migration `0010_agent_logs.sql`.
+
 ### La garantie
 Avec la date d'achat (et neuf / occasion pro / entre particuliers) : garantie légale de conformité (2 ans en neuf), garanties habituelles des pièces pour un PC monté, garantie constructeur pour les PC de marque, avec le lien du site du fabricant et le numéro de série (visible par toi seul). Sans date : estimation d'après la date du BIOS.
 
@@ -61,7 +68,7 @@ Avec la date d'achat (et neuf / occasion pro / entre particuliers) : garantie l�
 
 ### 1. Supabase
 1. Crée un projet sur [supabase.com](https://supabase.com) (région Europe conseillée).
-2. **SQL Editor** : exécute dans l'ordre `0001_init.sql` → `0009_ai_estimate.sql`. Pour une base déjà en place, exécute seulement les nouvelles. `0008` retire le relevé eBay ajouté par `0007` : si tu as déjà exécuté `0007`, exécute `0008` ; sinon les deux s'annulent. Toutes sauf 0001 peuvent être rejouées sans risque. Vérifie que `pg_cron` et `pg_net` sont actifs (**Database → Extensions**).
+2. **SQL Editor** : exécute dans l'ordre `0001_init.sql` → `0010_agent_logs.sql`. Pour une base déjà en place, exécute seulement les nouvelles. `0008` retire le relevé eBay ajouté par `0007` : si tu as déjà exécuté `0007`, exécute `0008` ; sinon les deux s'annulent. Toutes sauf 0001 peuvent être rejouées sans risque. Vérifie que `pg_cron` et `pg_net` sont actifs (**Database → Extensions**).
 3. **Authentication → Sign In / Providers** : **désactive** *Allow new users to sign up*.
 4. **Authentication → Multi-Factor** : TOTP activé (c'est le défaut).
 5. **Authentication → mots de passe** : 12 caractères minimum, tous les types de caractères exigés.

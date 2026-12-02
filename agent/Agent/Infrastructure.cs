@@ -36,6 +36,9 @@ public sealed class SupabaseApi : IDisposable
     public Task<JsonNode?> Sync(DateTimeOffset? since, CancellationToken ct) =>
         Call("agent_sync", new JsonObject { ["p_token"] = _token, ["p_since"] = since?.ToString("O") }, ct);
 
+    public Task<JsonNode?> Log(List<JsonObject> lines, CancellationToken ct) =>
+        Call("agent_log", new JsonObject { ["p_token"] = _token, ["p_lines"] = new JsonArray(lines.Select(l => (JsonNode)l.DeepClone()).ToArray()) }, ct);
+
     public Task<JsonNode?> Health(JsonObject payload, CancellationToken ct) =>
         Call("agent_health", new JsonObject { ["p_token"] = _token, ["p_payload"] = payload }, ct);
 

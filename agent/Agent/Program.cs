@@ -74,6 +74,7 @@ public static class Program
         builder.Logging.ClearProviders();
         builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "HH:mm:ss "; });
         builder.Logging.AddEventLog(s => { s.SourceName = ServiceName; s.LogName = "Application"; });
+        builder.Logging.AddProvider(RemoteLogSink.Instance);   // journal en direct sur le site
         builder.Logging.SetMinimumLevel(LogLevel.Information);
         builder.Build().Run();
         return 0;

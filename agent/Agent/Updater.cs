@@ -130,6 +130,24 @@ public static class Updater
         try { Directory.CreateDirectory(WorkDir); File.WriteAllText(HealthFile, Program.Version); } catch { }
     }
 
+    /// <summary>
+    /// Journal de la dernière mise à jour (écrit par « finish-update ») : renvoyé une fois au démarrage
+    /// pour apparaître dans le journal en direct du site, puis archivé.
+    /// </summary>
+    public static IReadOnlyList<string> TakeUpdateLog()
+    {
+        var file = Path.Combine(WorkDir, "update.log");
+        try
+        {
+            if (!File.Exists(file)) return Array.Empty<string>();
+            var lines = File.ReadAllLines(file).TakeLast(20).ToList();
+            File.AppendAllLines(Path.Combine(WorkDir, "update-history.log"), lines);
+            File.Delete(file);
+            return lines;
+        }
+        catch { return Array.Empty<string>(); }
+    }
+
     /// <summary>Supprime les restes d'une mise à jour précédente (au démarrage du service).</summary>
     public static void Cleanup()
     {

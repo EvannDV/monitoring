@@ -3,6 +3,7 @@ import { h, put, fill, icon, tabs, fmt, temp, pct, bytes, ago, isNum } from "../
 import { sb, q } from "../supa.js";
 import { AGENT_COLS, canControl, modelLine, specs, status, boostOrb, isOnline } from "../pc.js";
 import { agentUpdateCard } from "../updates.js";
+import { liveLog } from "../live-log.js";
 
 const TABS = [
   { id: "overview", label: "Aperçu", icon: "pulse" },
@@ -63,7 +64,7 @@ function overview(ctx) {
   const tilesHost = h("div", { class: "tiles" });
   const confHost = h("div");
   const agentHost = h("div");
-  put(ctx.root, tilesHost, h("div", { class: "grid g2" }, confHost, agentHost));
+  put(ctx.root, tilesHost, ctx.control ? liveLog(ctx, ctx.agent.id) : null, h("div", { class: "grid g2" }, confHost, agentHost));
 
   const tile = (label, ico, value, unit, barPct, warnAt = 80, critAt = 92) => h("div", { class: "card tile" },
     h("div", { class: "label" }, icon(ico), label),
