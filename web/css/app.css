@@ -553,3 +553,4 @@ dialog form { display: grid; gap: 16px; }
   .timeline .t-item { grid-template-columns: 14px 1fr; }
   .timeline .t-date { grid-column: 2; }
 }
+.card.empty > svg { width: 30px; height: 30px; color: var(--text-3); }

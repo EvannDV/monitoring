@@ -2,7 +2,7 @@
    uniquement via la fonction public_certificate (identifiant exact, non révoqué, non expiré). */
 import { $, h, fill, icon, hydrateIcons, dateOnly, dateTime } from "./ui.js";
 import { scoreRing, healthItems, detailCards } from "./health-view.js";
-import { healthScore, loadPrices, loadMarket, pcFrom, estimateValue, euro } from "./valuation.js";
+import { healthScore, loadPrices, pcFrom, estimateValue, euro } from "./valuation.js";
 
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error("framed"); }
 hydrateIcons();
@@ -85,15 +85,13 @@ async function render(c) {
 
   if (c.show_value) {
     try {
-      const [prices, market] = await Promise.all([loadPrices(), loadMarket(sb)]);
+      const prices = await loadPrices();
       const pc = pcFrom({ hardware: { ...hw, gpus: (hw.gpus || []).map((n) => ({ name: n })) }, health: { system: d.system, disks: d.disks, battery: d.battery, temps: d.temps }, purchase: { year: d.purchase?.year } });
-      const v = estimateValue(pc, prices, new Date(), market);
+      const v = estimateValue(pc, prices);
       fill(valueHost, h("div", { class: "card stack" },
         h("div", { class: "card-head" }, h("span", { class: "ico" }, icon("euro")), h("h2", { text: "Prix de référence" })),
         h("div", { class: "value-big" }, `${v.low.toLocaleString("fr-FR")} – ${v.high.toLocaleString("fr-FR")}`, h("span", { class: "cur", text: "€" })),
-        h("p", { class: "small muted", text: v.market.parts
-          ? `Estimation PC Monitor d'après la configuration et l'état mesurés, et ${v.market.samples} annonces d'occasion en cours sur eBay France. Ce n'est pas le prix demandé par le vendeur.`
-          : `Estimation PC Monitor d'après la configuration et l'état mesurés, aux prix moyens de l'occasion (${v.updated}). Ce n'est pas le prix demandé par le vendeur.` }),
+        h("p", { class: "small muted", text: `Estimation PC Monitor d'après la configuration et l'état mesurés, aux prix du marché de l'occasion (${v.updated}). Ce n'est pas le prix demandé par le vendeur.` }),
         d.purchase?.year ? h("p", { class: "small", text: `Acheté ${d.purchase.condition === "new" ? "neuf" : "d'occasion"} en ${d.purchase.year}.` }) : null));
     } catch { /* estimation indisponible : on n'affiche rien */ }
   } else if (d.purchase?.year) {

@@ -10,33 +10,7 @@ export function loadPrices() {
   return pricesPromise;
 }
 
-// ------------------------------------------------------------------ prix du marché (eBay France, relevés par la fonction « market »)
-
-/** Une annonce affichée se vend en moyenne ~10 % sous son prix : on estime un prix de vente réel. */
-export const SALE_FACTOR = 0.9;
-const MIN_SAMPLES = 5, FRESH_DAYS = 10;
-
-/** Charge les prix du marché (table publique market_prices) : Map clé → ligne. */
-export async function loadMarket(client) {
-  try {
-    const { data, error } = await client.from("market_prices").select("key,median,p25,p75,samples,new_median,new_samples,updated_at,source").gt("samples", 0);
-    if (error) throw error;
-    return new Map((data || []).map((r) => [r.key, r]));
-  } catch { return new Map(); }
-}
-
-const fresh = (r, now = Date.now()) => r && r.updated_at && now - new Date(r.updated_at).getTime() < FRESH_DAYS * 864e5;
-export function marketRow(market, key) {
-  const r = market?.get(key);
-  return fresh(r) && r.samples >= MIN_SAMPLES && r.median > 0 ? r : null;
-}
-
-/** Prix de revente d'une pièce : marché si assez d'annonces récentes, sinon table de référence. */
-function resale(market, kind, e) {
-  const r = marketRow(market, `${kind}:${e.match}`);
-  return r ? { value: Math.round(r.median * SALE_FACTOR), source: "market", samples: r.samples, at: r.updated_at }
-           : { value: e.used, source: "table" };
-}
+// ------------------------------------------------------------------ noms de marque / modèle
 
 export function brand(m) {
   if (!m || /to be filled|default string|system manufacturer|^o\.?e\.?m/i.test(m)) return null;
@@ -46,8 +20,6 @@ export function brand(m) {
 }
 const GENERIC_MODEL = /system product name|to be filled|default string|^ms-\w+$|^\s*$|^\d+$/i;
 export const usableModel = (m) => !!m && !GENERIC_MODEL.test(m);
-/** Même clé que la fonction « market » (supabase/functions/market/index.ts). */
-export const laptopKey = (b, m) => "laptop:" + `${b || ""} ${m || ""}`.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 // ------------------------------------------------------------------ reconnaissance des pièces
 
@@ -131,29 +103,24 @@ const round10 = (v) => Math.max(0, Math.round(v / 10) * 10);
 
 // ------------------------------------------------------------------ valeur de revente
 
-export function estimateValue(pc, prices, now = new Date(), market = null) {
+export function estimateValue(pc, prices, now = new Date()) {
   const parts = [], adjustments = [];
   let total = 0, unknown = 0;
-  const add = (label, name, value, known = true, price = null) => {
-    parts.push({ label, name, value: Math.round(value), known, source: price?.source || null, samples: price?.samples || null });
-    total += value; if (!known) unknown++;
-  };
+  const add = (label, name, value, known = true) => { parts.push({ label, name, value: Math.round(value), known }); total += value; if (!known) unknown++; };
 
   if (pc.laptop) {
     // Portable : la valeur suit surtout la carte graphique (ou l'âge pour les portables sans carte dédiée).
     const lg = pc.gpus.map((g) => matchLaptopGpu(prices, g)).find(Boolean);
-    const lm = usableModel(pc.model) ? marketRow(market, laptopKey(brand(pc.manufacturer), pc.model)) : null;
-    if (lm) add("Portable", `${brand(pc.manufacturer) || ""} ${pc.model}`.trim() + " (même modèle)", lm.median * SALE_FACTOR, true, { source: "market", samples: lm.samples, at: lm.updated_at });
-    else if (lg) add("Portable", `équipé ${lg.name}`, lg.base);
+    const name = usableModel(pc.model) ? `${brand(pc.manufacturer) || ""} ${pc.model}`.trim() + " · " : "";
+    if (lg) add("Portable", `${name}équipé ${lg.name}`, lg.base);
     else {
       const y = pc.year || now.getFullYear() - 5;
       const tier = prices.laptop_igpu.find((t) => y >= t.from);
       add("Portable", `sans carte graphique dédiée (${pc.year ? "≈ " + y : "année inconnue"})`, tier.base, !!pc.year);
     }
     const ram = gb(pc.ramBytes);
-    // Le prix du même modèle inclut déjà sa mémoire et son SSD d'origine.
-    if (!lm) {
-      if (ram > 16) add("Mémoire", `${ram} Go`, (ram - 16) * prices.ram_per_gb[ddr(pc)].used * 0.6);
+    {
+      if (ram > 16) add("Mémoire en plus", `${ram} Go ${ddr(pc).toUpperCase()} au lieu des 16 Go habituels`, (ram - 16) * prices.ram_per_gb[ddr(pc)].used * 0.7);
       else if (ram && ram < 8) add("Mémoire", `${ram} Go (peu)`, -40);
       const ssd = pc.disks.filter((d) => d.type !== "HDD").reduce((s, d) => s + tb(d.size), 0);
       if (ssd > 0.6) add("Stockage", `${ssd.toFixed(1).replace(".0", "")} To SSD`, (ssd - 0.5) * prices.ssd_per_tb.used);
@@ -164,10 +131,10 @@ export function estimateValue(pc, prices, now = new Date(), market = null) {
     else if (wear != null) adjustments.push({ pct: 0, text: `Batterie en bon état (${Math.round(wear)} % d'usure)`, good: true });
   } else {
     const cpu = matchCpu(prices, pc.cpu);
-    if (cpu) { const r = resale(market, "cpu", cpu); add("Processeur", cpu.name, r.value, true, r); }
+    if (cpu) add("Processeur", cpu.name, cpu.used);
     else if (pc.cpu) add("Processeur", pc.cpu, 40, false);
     const g = pc.gpus.map((n) => matchGpu(prices, n)).filter(Boolean);
-    for (const x of g) { const r = resale(market, "gpu", x); add("Carte graphique", x.name, r.value, true, r); }
+    for (const x of g) add("Carte graphique", `${x.name}${x.vram ? ` (${x.vram} Go)` : ""}`, x.used);
     if (!g.length && pc.gpus.some((n) => !isIntegratedGpu(n))) add("Carte graphique", pc.gpus.find((n) => !isIntegratedGpu(n)), 40, false);
     const ram = gb(pc.ramBytes);
     if (ram) add("Mémoire", `${ram} Go ${ddr(pc).toUpperCase()}`, ram * prices.ram_per_gb[ddr(pc)].used);
@@ -195,18 +162,11 @@ export function estimateValue(pc, prices, now = new Date(), market = null) {
   const out = {
     laptop: pc.laptop, parts, adjustments,
     mid: round10(mid), low: round10(mid * (1 - spread)), high: round10(mid * (1 + spread)),
-    confidence: unknown ? "faible" : parts.some((p) => p.source === "market") ? "bonne" : pc.laptop ? "moyenne" : "moyenne",
+    confidence: unknown ? "faible" : pc.laptop ? "moyenne" : "bonne",
     updated: prices.updated,
-    market: summarizeSources(parts, market),
   };
   if (pc.purchase?.price > 0) out.retainedPct = Math.round((out.mid / pc.purchase.price) * 100);
   return out;
-}
-
-function summarizeSources(parts, market) {
-  const m = parts.filter((p) => p.source === "market");
-  const dates = [...(market?.values() || [])].map((r) => r.updated_at).filter(Boolean).sort();
-  return { parts: m.length, samples: m.reduce((s, p) => s + (p.samples || 0), 0), at: dates.length ? dates[dates.length - 1] : null };
 }
 
 // ------------------------------------------------------------------ meilleure upgrade
@@ -219,7 +179,7 @@ const cpuNeeded = (gpuPerf) => (gpuPerf + 30) / 1.6;
 const effective = (cpuPerf, gpuPerf) => (gpuPerf ** -4 + gpuUsable(cpuPerf) ** -4) ** -0.25;
 
 /** market : « new » (pièces encore vendues neuves) ou « used » (tout, au prix d'occasion). */
-export function bestUpgrades(pc, prices, budget, mode = "new", market = null) {
+export function bestUpgrades(pc, prices, budget, mode = "new") {
   const out = [];
   let hint = null;   // si rien ne rentre dans le budget : le premier palier intéressant
   const ramGb = gb(pc.ramBytes);
@@ -255,17 +215,11 @@ export function bestUpgrades(pc, prices, budget, mode = "new", market = null) {
     const gpu = pc.gpus.map((n) => matchGpu(prices, n)).filter(Boolean).sort((a, b) => b.perf - a.perf)[0] || null;
     const cpuPerf = cpu?.perf ?? 45, gpuPerf = gpu?.perf ?? 8;
     const now = effective(cpuPerf, gpuPerf);
-    // Prix d'achat : marché (annonces neuves ou d'occasion en cours) si disponible, sinon table.
-    const priceOf = (e, kind = "gpu") => {
-      const r = market?.get(`${kind}:${e.match}`);
-      const ok = r && r.updated_at && Date.now() - new Date(r.updated_at).getTime() < FRESH_DAYS * 864e5;
-      if (mode === "used") return ok && r.samples >= MIN_SAMPLES ? r.median : e.used;
-      return ok && r.new_samples >= 3 && r.new_median ? r.new_median : e.new;
-    };
+    const priceOf = (e) => (mode === "used" ? e.used : e.new);
     const buyable = (e) => priceOf(e) != null;
 
     // Carte graphique.
-    const gpuOld = gpu ? resale(market, "gpu", gpu).value : 0;
+    const gpuOld = gpu ? Math.round(gpu.used * 0.9) : 0;
     const gpuCands = prices.gpus
       .filter((e) => buyable(e) && e.perf > gpuPerf * 1.2)
       .map((e) => {
@@ -289,11 +243,11 @@ export function bestUpgrades(pc, prices, budget, mode = "new", market = null) {
 
     // Processeur, sur la même carte mère.
     if (cpu) {
-      const cpuOld = resale(market, "cpu", cpu).value;
+      const cpuOld = Math.round(cpu.used * 0.9);
       const cands = prices.cpus
-        .filter((e) => priceOf(e, "cpu") != null && e.socket === cpu.socket && e.perf >= cpu.perf * 1.1)
+        .filter((e) => priceOf(e) != null && e.socket === cpu.socket && e.perf >= cpu.perf * 1.1)
         .map((e) => {
-          const cost = priceOf(e, "cpu"), net = cost - cpuOld;
+          const cost = priceOf(e), net = cost - cpuOld;
           const gainPct = Math.round((effective(e.perf, gpuPerf) / now - 1) * 100);
           return { e, cost, net, gainPct };
         })
@@ -309,7 +263,7 @@ export function bestUpgrades(pc, prices, budget, mode = "new", market = null) {
       if (!cands.length && ["AM4", "LGA1200", "LGA1151", "other"].includes(cpu.socket) && cpuPerf < cpuNeeded(gpuPerf)) {
         const target = prices.cpus.find((e) => e.name === prices.platform_new.AM5.cpu);
         const ramCost = Math.round(32 * prices.ram_per_gb.ddr5.new);
-        const cost = (priceOf(target, "cpu") ?? target.new ?? target.used) + prices.platform_new.AM5.board + ramCost;
+        const cost = (target.new ?? target.used) + prices.platform_new.AM5.board + ramCost;
         const resale = cpuOld + prices.platform[cpu.socket] * 0.5 + Math.round(gb(pc.ramBytes) * prices.ram_per_gb[kind].used);
         const gainPct = Math.round((effective(target.perf, gpuPerf) / now - 1) * 100);
         if (cost - resale <= budget && gainPct >= 10)

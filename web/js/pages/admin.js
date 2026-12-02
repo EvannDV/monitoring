@@ -13,7 +13,7 @@ export async function render(ctx) {
       h("p", { class: "muted", text: "Toutes les actions sont vérifiées côté serveur (rôle admin + A2F) et journalisées." }))),
     tabs([
       { id: "users", label: "Utilisateurs", icon: "user" }, { id: "agents", label: "Agents", icon: "cpu" },
-      { id: "market", label: "Prix du marché", icon: "euro" }, { id: "audit", label: "Journal d'audit", icon: "list" },
+      { id: "audit", label: "Journal d'audit", icon: "list" },
     ], tab, (t) => { tab = t; show(); }),
     body);
 
@@ -22,7 +22,6 @@ export async function render(ctx) {
     try {
       if (tab === "users") await users(body);
       else if (tab === "agents") await agents(body);
-      else if (tab === "market") await marketAdmin(body);
       else await audit(body);
     } catch (e) { body.replaceChildren(h("div", { class: "card empty", text: e.message })); }
   }
@@ -172,43 +171,6 @@ async function agents(body) {
     h("div", { class: "card" }, h("div", { class: "table-wrap" }, h("table", null,
       h("thead", null, h("tr", null, ["Nom", "Statut", "Dernier contact", "IP", "Version", "Propriétaire", "Actions à distance", ""].map((t) => h("th", { text: t })))),
       h("tbody", null, rows)))));
-}
-
-// ------------------------------------------------------------------ prix du marché
-async function marketAdmin(body) {
-  const st = await rpc("admin_market_status");
-  const rows = await q(sb.from("market_prices").select("key,query,median,samples,new_median,updated_at").order("updated_at", { ascending: false, nullsFirst: false }).limit(400));
-  const fnUrl = `${CFG.supabaseUrl.replace(/\/$/, "")}/functions/v1/market`;
-  const activate = h("button", { type: "button", class: "btn primary" }, icon("check"), st.configured ? "Réactiver le relevé" : "Activer le relevé");
-  activate.addEventListener("click", () => busy(activate, async () => {
-    await rpc("admin_setup_market", { p_function_url: fnUrl, p_anon_key: CFG.supabaseKey });
-    toast("Relevé activé : premiers prix d'ici une minute, tout le catalogue dans la journée.");
-    marketAdmin(body);
-  }));
-  const refresh = h("button", { type: "button", class: "btn" }, icon("refresh"), "Relever maintenant");
-  refresh.disabled = !st.configured;
-  refresh.addEventListener("click", () => busy(refresh, async () => { await rpc("admin_market_refresh"); toast("Relevé lancé (40 pièces)."); }));
-  const kpi = (label, v) => h("div", { class: "card kpi" }, h("span", { class: "k", text: label }), h("span", { class: "v", text: String(v) }));
-  const priced = rows.filter((r) => r.samples >= 5);
-  body.replaceChildren(
-    h("div", { class: "kpis" }, kpi("Pièces avec un prix du marché", `${st.priced} / ${st.tracked}`), kpi("Modèles de portables", st.laptops), kpi("Dernier relevé", st.last ? ago(st.last) : "jamais")),
-    h("div", { class: "card stack" },
-      h("div", { class: "card-head" }, h("span", { class: "ico" }, icon("euro")), h("h2", { text: "Relevé des prix sur eBay France" }),
-        h("span", { class: "badge " + (st.configured ? "good" : ""), text: st.configured ? "actif" : "à configurer" })),
-      h("ol", { class: "steps" },
-        h("li", null, h("span", null, "Crée un compte gratuit sur ", h("a", { href: "https://developer.ebay.com/", target: "_blank", rel: "noopener", text: "developer.ebay.com" }), ", puis un jeu de clés « Production » (App ID et Cert ID).")),
-        h("li", null, h("span", { text: "Supabase → Edge Functions → Secrets : EBAY_CLIENT_ID = App ID, EBAY_CLIENT_SECRET = Cert ID." })),
-        h("li", null, h("span", { text: "Supabase → Edge Functions → Deploy a new function → nom « market » → colle supabase/functions/market/index.ts → Deploy." })),
-        h("li", null, h("span", { text: "Clique sur « Activer le relevé » : 40 pièces toutes les 2 heures, tout le catalogue est à jour chaque jour." }))),
-      !st.pg_net ? h("div", { class: "callout warn" }, icon("alert"), h("span", { text: "Extension pg_net absente : active-la (Database → Extensions → pg_net)." })) : null,
-      h("div", { class: "row" }, activate, refresh)),
-    priced.length ? h("div", { class: "card" },
-      h("div", { class: "card-head" }, h("span", { class: "ico" }, icon("list")), h("h2", { text: "Derniers prix relevés" })),
-      h("div", { class: "table-wrap" }, h("table", null,
-        h("thead", null, h("tr", null, h("th", { text: "Pièce" }), h("th", { text: "Occasion (médiane)" }), h("th", { text: "Neuf" }), h("th", { text: "Annonces" }), h("th", { text: "Relevé" }))),
-        h("tbody", null, priced.slice(0, 60).map((r) => h("tr", null,
-          h("td", { text: r.query }), h("td", { text: r.median ? `${r.median} €` : "—" }), h("td", { text: r.new_median ? `${r.new_median} €` : "—" }),
-          h("td", { text: String(r.samples) }), h("td", { class: "muted", text: ago(r.updated_at) }))))))) : null);
 }
 
 // ------------------------------------------------------------------ audit

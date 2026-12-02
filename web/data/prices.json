@@ -1,752 +1,836 @@
 {
- "updated": "2026-12",
- "note": "Prix d'occasion moyens constatés (France), à ajuster ici. perf : indices relatifs en jeu (RTX 4090 = 100 ; Ryzen 7 9800X3D = 100).",
+ "updated": "2026-11",
+ "note": "Prix constatés fin novembre 2026 (pénurie mondiale de mémoire : RAM, SSD et cartes graphiques à beaucoup de VRAM très chers). used = prix de revente réaliste d'occasion, new = prix neuf de rue. perf : indices relatifs en jeu (RTX 4090 = 100 ; Ryzen 7 9800X3D = 100).",
  "gpus": [
   {
    "match": "rtx 5090",
    "name": "RTX 5090",
    "perf": 130,
-   "used": 2000,
-   "new": 2300,
-   "psu": 1000
+   "used": 4800,
+   "new": 6000,
+   "psu": 1000,
+   "vram": 32
   },
   {
    "match": "rtx 5080",
    "name": "RTX 5080",
    "perf": 90,
-   "used": 900,
-   "new": 1100,
-   "psu": 850
+   "used": 1520,
+   "new": 1900,
+   "psu": 850,
+   "vram": 16
   },
   {
    "match": "rtx 5070 ti",
    "name": "RTX 5070 Ti",
    "perf": 80,
-   "used": 680,
-   "new": 800,
-   "psu": 750
+   "used": 1000,
+   "new": 1250,
+   "psu": 750,
+   "vram": 16
   },
   {
    "match": "rtx 5070",
    "name": "RTX 5070",
    "perf": 65,
-   "used": 470,
-   "new": 560,
-   "psu": 650
+   "used": 680,
+   "new": 850,
+   "psu": 650,
+   "vram": 12
   },
   {
    "match": "rtx 5060 ti",
    "name": "RTX 5060 Ti",
    "perf": 50,
-   "used": 360,
-   "new": 430,
-   "psu": 600
+   "used": 620,
+   "new": 780,
+   "psu": 600,
+   "vram": 16
   },
   {
    "match": "rtx 5060",
    "name": "RTX 5060",
    "perf": 45,
-   "used": 250,
-   "new": 310,
-   "psu": 550
+   "used": 360,
+   "new": 450,
+   "psu": 550,
+   "vram": 8
   },
   {
    "match": "rtx 4090",
    "name": "RTX 4090",
    "perf": 100,
-   "used": 1500,
-   "psu": 850
+   "used": 3000,
+   "psu": 850,
+   "vram": 24
   },
   {
    "match": "rtx 4080 super",
    "name": "RTX 4080 Super",
    "perf": 80,
-   "used": 800,
-   "psu": 750
+   "used": 1400,
+   "psu": 750,
+   "vram": 16
   },
   {
    "match": "rtx 4080",
    "name": "RTX 4080",
    "perf": 78,
-   "used": 750,
-   "psu": 750
+   "used": 1310,
+   "psu": 750,
+   "vram": 16
   },
   {
    "match": "rtx 4070 ti super",
    "name": "RTX 4070 Ti Super",
    "perf": 70,
-   "used": 620,
-   "psu": 700
+   "used": 1085,
+   "psu": 700,
+   "vram": 16
   },
   {
    "match": "rtx 4070 ti",
    "name": "RTX 4070 Ti",
    "perf": 65,
-   "used": 560,
-   "psu": 700
+   "used": 870,
+   "psu": 700,
+   "vram": 12
   },
   {
    "match": "rtx 4070 super",
    "name": "RTX 4070 Super",
    "perf": 60,
-   "used": 480,
-   "psu": 650
+   "used": 745,
+   "psu": 650,
+   "vram": 12
   },
   {
    "match": "rtx 4070",
    "name": "RTX 4070",
    "perf": 52,
-   "used": 420,
-   "psu": 650
+   "used": 600,
+   "psu": 650,
+   "vram": 12
   },
   {
    "match": "rtx 4060 ti",
    "name": "RTX 4060 Ti",
    "perf": 42,
-   "used": 300,
-   "psu": 550
+   "used": 345,
+   "psu": 550,
+   "vram": 8
   },
   {
    "match": "rtx 4060",
    "name": "RTX 4060",
    "perf": 36,
-   "used": 220,
-   "psu": 550
+   "used": 310,
+   "psu": 550,
+   "vram": 8
   },
   {
    "match": "rtx 3090 ti",
    "name": "RTX 3090 Ti",
    "perf": 68,
-   "used": 650,
-   "psu": 850
+   "used": 1650,
+   "psu": 850,
+   "vram": 24
   },
   {
    "match": "rtx 3090",
    "name": "RTX 3090",
    "perf": 62,
-   "used": 600,
-   "psu": 750
+   "used": 1500,
+   "psu": 750,
+   "vram": 24
   },
   {
    "match": "rtx 3080 ti",
    "name": "RTX 3080 Ti",
    "perf": 60,
-   "used": 450,
-   "psu": 750
+   "used": 700,
+   "psu": 750,
+   "vram": 12
   },
   {
    "match": "rtx 3080",
    "name": "RTX 3080",
    "perf": 55,
-   "used": 380,
-   "psu": 750
+   "used": 495,
+   "psu": 750,
+   "vram": 10
   },
   {
    "match": "rtx 3070 ti",
    "name": "RTX 3070 Ti",
    "perf": 46,
-   "used": 280,
-   "psu": 750
+   "used": 320,
+   "psu": 750,
+   "vram": 8
   },
   {
    "match": "rtx 3070",
    "name": "RTX 3070",
    "perf": 43,
-   "used": 250,
-   "psu": 650
+   "used": 280,
+   "psu": 650,
+   "vram": 8
   },
   {
    "match": "rtx 3060 ti",
    "name": "RTX 3060 Ti",
    "perf": 38,
-   "used": 210,
-   "psu": 600
+   "used": 240,
+   "psu": 600,
+   "vram": 8
   },
   {
    "match": "rtx 3060",
    "name": "RTX 3060",
    "perf": 30,
-   "used": 180,
-   "psu": 550
+   "used": 300,
+   "psu": 550,
+   "vram": 12
   },
   {
    "match": "rtx 3050",
    "name": "RTX 3050",
    "perf": 20,
-   "used": 120,
-   "psu": 450
+   "used": 140,
+   "psu": 450,
+   "vram": 8
   },
   {
    "match": "rtx 2080 ti",
    "name": "RTX 2080 Ti",
    "perf": 45,
-   "used": 280,
-   "psu": 650
+   "used": 365,
+   "psu": 650,
+   "vram": 11
   },
   {
    "match": "rtx 2080 super",
    "name": "RTX 2080 Super",
    "perf": 38,
-   "used": 210,
-   "psu": 650
+   "used": 240,
+   "psu": 650,
+   "vram": 8
   },
   {
    "match": "rtx 2080",
    "name": "RTX 2080",
    "perf": 36,
-   "used": 190,
-   "psu": 650
+   "used": 220,
+   "psu": 650,
+   "vram": 8
   },
   {
    "match": "rtx 2070 super",
    "name": "RTX 2070 Super",
    "perf": 33,
-   "used": 170,
-   "psu": 650
+   "used": 195,
+   "psu": 650,
+   "vram": 8
   },
   {
    "match": "rtx 2070",
    "name": "RTX 2070",
    "perf": 29,
-   "used": 150,
-   "psu": 550
+   "used": 170,
+   "psu": 550,
+   "vram": 8
   },
   {
    "match": "rtx 2060 super",
    "name": "RTX 2060 Super",
    "perf": 27,
-   "used": 140,
-   "psu": 550
+   "used": 160,
+   "psu": 550,
+   "vram": 8
   },
   {
    "match": "rtx 2060",
    "name": "RTX 2060",
    "perf": 23,
-   "used": 110,
-   "psu": 500
+   "used": 115,
+   "psu": 500,
+   "vram": 6
   },
   {
    "match": "gtx 1660 super",
    "name": "GTX 1660 Super",
    "perf": 19,
-   "used": 100,
-   "psu": 450
+   "used": 105,
+   "psu": 450,
+   "vram": 6
   },
   {
    "match": "gtx 1660 ti",
    "name": "GTX 1660 Ti",
    "perf": 19,
-   "used": 100,
-   "psu": 450
+   "used": 105,
+   "psu": 450,
+   "vram": 6
   },
   {
    "match": "gtx 1660",
    "name": "GTX 1660",
    "perf": 17,
-   "used": 90,
-   "psu": 450
+   "used": 95,
+   "psu": 450,
+   "vram": 6
   },
   {
    "match": "gtx 1650 super",
    "name": "GTX 1650 Super",
    "perf": 14,
-   "used": 75,
-   "psu": 400
+   "used": 80,
+   "psu": 400,
+   "vram": 4
   },
   {
    "match": "gtx 1650",
    "name": "GTX 1650",
    "perf": 11,
-   "used": 65,
-   "psu": 350
+   "used": 70,
+   "psu": 350,
+   "vram": 4
   },
   {
    "match": "gtx 1080 ti",
    "name": "GTX 1080 Ti",
    "perf": 29,
-   "used": 150,
-   "psu": 600
+   "used": 195,
+   "psu": 600,
+   "vram": 11
   },
   {
    "match": "gtx 1080",
    "name": "GTX 1080",
    "perf": 24,
-   "used": 110,
-   "psu": 500
+   "used": 125,
+   "psu": 500,
+   "vram": 8
   },
   {
    "match": "gtx 1070 ti",
    "name": "GTX 1070 Ti",
    "perf": 21,
-   "used": 95,
-   "psu": 500
+   "used": 110,
+   "psu": 500,
+   "vram": 8
   },
   {
    "match": "gtx 1070",
    "name": "GTX 1070",
    "perf": 19,
-   "used": 85,
-   "psu": 500
+   "used": 100,
+   "psu": 500,
+   "vram": 8
   },
   {
    "match": "gtx 1060 6gb",
    "name": "GTX 1060 6 Go",
    "perf": 13,
-   "used": 60,
-   "psu": 400
+   "used": 65,
+   "psu": 400,
+   "vram": 6
   },
   {
    "match": "gtx 1060 3gb",
    "name": "GTX 1060 3 Go",
    "perf": 12,
    "used": 45,
-   "psu": 400
+   "psu": 400,
+   "vram": 3
   },
   {
    "match": "gtx 1060",
    "name": "GTX 1060",
    "perf": 13,
-   "used": 55,
-   "psu": 400
+   "used": 60,
+   "psu": 400,
+   "vram": 6
   },
   {
    "match": "gtx 1050 ti",
    "name": "GTX 1050 Ti",
    "perf": 8,
    "used": 50,
-   "psu": 300
+   "psu": 300,
+   "vram": 4
   },
   {
    "match": "gtx 1050",
    "name": "GTX 1050",
    "perf": 6,
    "used": 35,
-   "psu": 300
+   "psu": 300,
+   "vram": 2
   },
   {
    "match": "gtx 970",
    "name": "GTX 970",
    "perf": 10,
    "used": 40,
-   "psu": 450
+   "psu": 450,
+   "vram": 4
   },
   {
    "match": "gtx 960",
    "name": "GTX 960",
    "perf": 7,
    "used": 30,
-   "psu": 400
+   "psu": 400,
+   "vram": 2
   },
   {
    "match": "rx 9070 xt",
    "name": "RX 9070 XT",
    "perf": 75,
-   "used": 600,
-   "new": 680,
-   "psu": 750
+   "used": 760,
+   "new": 950,
+   "psu": 750,
+   "vram": 16
   },
   {
    "match": "rx 9070",
    "name": "RX 9070",
    "perf": 66,
-   "used": 520,
-   "new": 590,
-   "psu": 650
+   "used": 660,
+   "new": 820,
+   "psu": 650,
+   "vram": 16
   },
   {
    "match": "rx 9060 xt",
    "name": "RX 9060 XT",
    "perf": 45,
-   "used": 300,
-   "new": 360,
-   "psu": 550
+   "used": 560,
+   "new": 700,
+   "psu": 550,
+   "vram": 16
   },
   {
    "match": "rx 7900 xtx",
    "name": "RX 7900 XTX",
    "perf": 85,
-   "used": 750,
-   "psu": 850
+   "used": 1500,
+   "psu": 850,
+   "vram": 24
   },
   {
    "match": "rx 7900 xt",
    "name": "RX 7900 XT",
    "perf": 72,
-   "used": 560,
-   "psu": 800
+   "used": 1060,
+   "psu": 800,
+   "vram": 20
   },
   {
    "match": "rx 7900 gre",
    "name": "RX 7900 GRE",
    "perf": 60,
-   "used": 450,
-   "psu": 700
+   "used": 790,
+   "psu": 700,
+   "vram": 16
   },
   {
    "match": "rx 7800 xt",
    "name": "RX 7800 XT",
    "perf": 56,
-   "used": 400,
-   "psu": 700
+   "used": 700,
+   "psu": 700,
+   "vram": 16
   },
   {
    "match": "rx 7700 xt",
    "name": "RX 7700 XT",
    "perf": 47,
-   "used": 300,
-   "psu": 650
+   "used": 465,
+   "psu": 650,
+   "vram": 12
   },
   {
    "match": "rx 7600 xt",
    "name": "RX 7600 XT",
    "perf": 34,
-   "used": 240,
-   "psu": 600
+   "used": 420,
+   "psu": 600,
+   "vram": 16
   },
   {
    "match": "rx 7600",
    "name": "RX 7600",
    "perf": 33,
-   "used": 200,
-   "psu": 550
+   "used": 230,
+   "psu": 550,
+   "vram": 8
   },
   {
    "match": "rx 6950 xt",
    "name": "RX 6950 XT",
    "perf": 64,
-   "used": 430,
-   "psu": 850
+   "used": 750,
+   "psu": 850,
+   "vram": 16
   },
   {
    "match": "rx 6900 xt",
    "name": "RX 6900 XT",
    "perf": 60,
-   "used": 380,
-   "psu": 850
+   "used": 665,
+   "psu": 850,
+   "vram": 16
   },
   {
    "match": "rx 6800 xt",
    "name": "RX 6800 XT",
    "perf": 56,
-   "used": 350,
-   "psu": 750
+   "used": 610,
+   "psu": 750,
+   "vram": 16
   },
   {
    "match": "rx 6800",
    "name": "RX 6800",
    "perf": 49,
-   "used": 300,
-   "psu": 650
+   "used": 525,
+   "psu": 650,
+   "vram": 16
   },
   {
    "match": "rx 6750 xt",
    "name": "RX 6750 XT",
    "perf": 42,
-   "used": 260,
-   "psu": 650
+   "used": 405,
+   "psu": 650,
+   "vram": 12
   },
   {
    "match": "rx 6700 xt",
    "name": "RX 6700 XT",
    "perf": 40,
-   "used": 230,
-   "psu": 650
+   "used": 355,
+   "psu": 650,
+   "vram": 12
   },
   {
    "match": "rx 6700",
    "name": "RX 6700",
    "perf": 37,
-   "used": 200,
-   "psu": 600
+   "used": 260,
+   "psu": 600,
+   "vram": 10
   },
   {
    "match": "rx 6650 xt",
    "name": "RX 6650 XT",
    "perf": 33,
-   "used": 180,
-   "psu": 500
+   "used": 205,
+   "psu": 500,
+   "vram": 8
   },
   {
    "match": "rx 6600 xt",
    "name": "RX 6600 XT",
    "perf": 32,
-   "used": 170,
-   "psu": 500
+   "used": 195,
+   "psu": 500,
+   "vram": 8
   },
   {
    "match": "rx 6600",
    "name": "RX 6600",
    "perf": 28,
-   "used": 150,
-   "psu": 450
+   "used": 170,
+   "psu": 450,
+   "vram": 8
   },
   {
    "match": "rx 6500 xt",
    "name": "RX 6500 XT",
    "perf": 15,
-   "used": 80,
-   "psu": 400
+   "used": 85,
+   "psu": 400,
+   "vram": 4
   },
   {
    "match": "rx 6400",
    "name": "RX 6400",
    "perf": 11,
-   "used": 70,
-   "psu": 350
+   "used": 75,
+   "psu": 350,
+   "vram": 4
   },
   {
    "match": "rx 5700 xt",
    "name": "RX 5700 XT",
    "perf": 28,
-   "used": 130,
-   "psu": 600
+   "used": 150,
+   "psu": 600,
+   "vram": 8
   },
   {
    "match": "rx 5700",
    "name": "RX 5700",
    "perf": 25,
-   "used": 110,
-   "psu": 600
+   "used": 125,
+   "psu": 600,
+   "vram": 8
   },
   {
    "match": "rx 5600 xt",
    "name": "RX 5600 XT",
    "perf": 22,
-   "used": 95,
-   "psu": 550
+   "used": 100,
+   "psu": 550,
+   "vram": 6
   },
   {
    "match": "rx 5500 xt",
    "name": "RX 5500 XT",
    "perf": 15,
-   "used": 70,
-   "psu": 450
+   "used": 80,
+   "psu": 450,
+   "vram": 8
   },
   {
    "match": "rx 590",
    "name": "RX 590",
    "perf": 13,
-   "used": 55,
-   "psu": 500
+   "used": 65,
+   "psu": 500,
+   "vram": 8
   },
   {
    "match": "rx 580",
    "name": "RX 580",
    "perf": 12,
-   "used": 50,
-   "psu": 500
+   "used": 55,
+   "psu": 500,
+   "vram": 8
   },
   {
    "match": "rx 570",
    "name": "RX 570",
    "perf": 10,
    "used": 40,
-   "psu": 450
+   "psu": 450,
+   "vram": 4
   },
   {
    "match": "vega 64",
    "name": "RX Vega 64",
    "perf": 20,
-   "used": 80,
-   "psu": 750
+   "used": 90,
+   "psu": 750,
+   "vram": 8
   },
   {
    "match": "vega 56",
    "name": "RX Vega 56",
    "perf": 18,
-   "used": 70,
-   "psu": 650
+   "used": 80,
+   "psu": 650,
+   "vram": 8
   },
   {
    "match": "arc b580",
    "name": "Arc B580",
    "perf": 36,
-   "used": 220,
-   "new": 270,
-   "psu": 450
+   "used": 300,
+   "new": 380,
+   "psu": 450,
+   "vram": 12
   },
   {
    "match": "arc b570",
    "name": "Arc B570",
    "perf": 31,
-   "used": 180,
-   "new": 230,
-   "psu": 450
+   "used": 260,
+   "new": 320,
+   "psu": 450,
+   "vram": 10
   },
   {
    "match": "arc a770",
    "name": "Arc A770",
    "perf": 30,
-   "used": 200,
-   "psu": 650
+   "used": 350,
+   "psu": 650,
+   "vram": 16
   },
   {
    "match": "arc a750",
    "name": "Arc A750",
    "perf": 27,
-   "used": 150,
-   "psu": 600
+   "used": 170,
+   "psu": 600,
+   "vram": 8
   },
   {
    "match": "arc a580",
    "name": "Arc A580",
    "perf": 24,
-   "used": 130,
-   "psu": 550
+   "used": 150,
+   "psu": 550,
+   "vram": 8
   },
   {
    "match": "arc a380",
    "name": "Arc A380",
    "perf": 10,
-   "used": 70,
-   "psu": 300
+   "used": 75,
+   "psu": 300,
+   "vram": 6
   }
  ],
  "laptop_gpus": [
   {
    "match": "rtx 5090",
    "name": "RTX 5090 Laptop",
-   "base": 2000
+   "base": 2500
   },
   {
    "match": "rtx 5080",
    "name": "RTX 5080 Laptop",
-   "base": 1500
+   "base": 1850
   },
   {
    "match": "rtx 5070 ti",
    "name": "RTX 5070 Ti Laptop",
-   "base": 1100
+   "base": 1350
   },
   {
    "match": "rtx 5070",
    "name": "RTX 5070 Laptop",
-   "base": 850
+   "base": 1050
   },
   {
    "match": "rtx 5060",
    "name": "RTX 5060 Laptop",
-   "base": 700
+   "base": 900
   },
   {
    "match": "rtx 5050",
    "name": "RTX 5050 Laptop",
-   "base": 550
+   "base": 700
   },
   {
    "match": "rtx 4090",
    "name": "RTX 4090 Laptop",
-   "base": 1400
+   "base": 1750
   },
   {
    "match": "rtx 4080",
    "name": "RTX 4080 Laptop",
-   "base": 1100
+   "base": 1350
   },
   {
    "match": "rtx 4070",
    "name": "RTX 4070 Laptop",
-   "base": 750
+   "base": 950
   },
   {
    "match": "rtx 4060",
    "name": "RTX 4060 Laptop",
-   "base": 600
+   "base": 760
   },
   {
    "match": "rtx 4050",
    "name": "RTX 4050 Laptop",
-   "base": 480
+   "base": 600
   },
   {
    "match": "rtx 3080 ti",
    "name": "RTX 3080 Ti Laptop",
-   "base": 700
+   "base": 850
   },
   {
    "match": "rtx 3080",
    "name": "RTX 3080 Laptop",
-   "base": 620
+   "base": 760
   },
   {
    "match": "rtx 3070 ti",
    "name": "RTX 3070 Ti Laptop",
-   "base": 560
+   "base": 690
   },
   {
    "match": "rtx 3070",
    "name": "RTX 3070 Laptop",
-   "base": 520
+   "base": 640
   },
   {
    "match": "rtx 3060",
    "name": "RTX 3060 Laptop",
-   "base": 430
+   "base": 540
   },
   {
    "match": "rtx 3050 ti",
    "name": "RTX 3050 Ti Laptop",
-   "base": 320
+   "base": 400
   },
   {
    "match": "rtx 3050",
    "name": "RTX 3050 Laptop",
-   "base": 290
+   "base": 370
   },
   {
    "match": "rtx 2080",
    "name": "RTX 2080 Laptop",
-   "base": 420
+   "base": 500
   },
   {
    "match": "rtx 2070",
    "name": "RTX 2070 Laptop",
-   "base": 360
+   "base": 440
   },
   {
    "match": "rtx 2060",
    "name": "RTX 2060 Laptop",
-   "base": 310
+   "base": 380
   },
   {
    "match": "gtx 1660 ti",
    "name": "GTX 1660 Ti Laptop",
-   "base": 270
+   "base": 330
   },
   {
    "match": "gtx 1650",
    "name": "GTX 1650 Laptop",
-   "base": 220
+   "base": 270
   },
   {
    "match": "gtx 1060",
    "name": "GTX 1060 Laptop",
-   "base": 170
+   "base": 200
   },
   {
    "match": "gtx 1050",
    "name": "GTX 1050 Laptop",
-   "base": 140
+   "base": 160
   },
   {
    "match": "rx 7600s",
    "name": "RX 7600S Laptop",
-   "base": 520
+   "base": 640
   },
   {
    "match": "rx 6800m",
    "name": "RX 6800M Laptop",
-   "base": 520
+   "base": 620
   },
   {
    "match": "rx 6700m",
    "name": "RX 6700M Laptop",
-   "base": 440
+   "base": 530
   },
   {
    "match": "rx 6600m",
    "name": "RX 6600M Laptop",
-   "base": 400
+   "base": 480
   }
  ],
  "cpus": [
@@ -755,8 +839,8 @@
    "name": "Ryzen 9 9950X3D",
    "perf": 101,
    "socket": "AM5",
-   "used": 560,
-   "new": 650
+   "used": 595,
+   "new": 700
   },
   {
    "match": "9950x",
@@ -779,24 +863,24 @@
    "name": "Ryzen 7 9800X3D",
    "perf": 100,
    "socket": "AM5",
-   "used": 420,
-   "new": 480
+   "used": 355,
+   "new": 420
   },
   {
    "match": "9700x",
    "name": "Ryzen 7 9700X",
    "perf": 82,
    "socket": "AM5",
-   "used": 230,
-   "new": 290
+   "used": 255,
+   "new": 300
   },
   {
    "match": "9600x",
    "name": "Ryzen 5 9600X",
    "perf": 80,
    "socket": "AM5",
-   "used": 180,
-   "new": 220
+   "used": 155,
+   "new": 180
   },
   {
    "match": "9600",
@@ -839,8 +923,8 @@
    "name": "Ryzen 7 7800X3D",
    "perf": 92,
    "socket": "AM5",
-   "used": 300,
-   "new": 350
+   "used": 315,
+   "new": 370
   },
   {
    "match": "7700x",
@@ -1076,7 +1160,7 @@
    "name": "Core Ultra 9 285K",
    "perf": 86,
    "socket": "LGA1851",
-   "used": 450,
+   "used": 475,
    "new": 560
   },
   {
@@ -1084,16 +1168,16 @@
    "name": "Core Ultra 7 265K",
    "perf": 84,
    "socket": "LGA1851",
-   "used": 250,
-   "new": 310
+   "used": 280,
+   "new": 330
   },
   {
    "match": "ultra 5 245k",
    "name": "Core Ultra 5 245K",
    "perf": 78,
    "socket": "LGA1851",
-   "used": 190,
-   "new": 240
+   "used": 220,
+   "new": 260
   },
   {
    "match": "i9-14900k",
@@ -1107,16 +1191,16 @@
    "name": "Core i7-14700K",
    "perf": 86,
    "socket": "LGA1700",
-   "used": 270,
-   "new": 330
+   "used": 305,
+   "new": 360
   },
   {
    "match": "i5-14600k",
    "name": "Core i5-14600K",
    "perf": 80,
    "socket": "LGA1700",
-   "used": 190,
-   "new": 230
+   "used": 210,
+   "new": 250
   },
   {
    "match": "i5-14400",
@@ -1347,33 +1431,33 @@
  ],
  "ram_per_gb": {
   "ddr4": {
-   "used": 2.5,
-   "new": 4.5
+   "used": 5,
+   "new": 7.5
   },
   "ddr5": {
-   "used": 4,
-   "new": 7
+   "used": 10,
+   "new": 14
   }
  },
  "ssd_per_tb": {
-  "used": 35,
-  "new": 90
+  "used": 100,
+  "new": 180
  },
  "hdd_per_tb": {
-  "used": 10
+  "used": 15
  },
  "platform": {
-  "AM5": 170,
-  "LGA1851": 180,
-  "LGA1700": 140,
-  "AM4": 90,
-  "LGA1200": 70,
-  "LGA1151": 50,
-  "other": 40
+  "AM5": 190,
+  "LGA1851": 200,
+  "LGA1700": 160,
+  "AM4": 100,
+  "LGA1200": 80,
+  "LGA1151": 55,
+  "other": 45
  },
  "platform_new": {
   "AM5": {
-   "board": 140,
+   "board": 160,
    "cpu": "Ryzen 5 9600X"
   },
   "LGA1851": {
@@ -1384,19 +1468,19 @@
  "laptop_igpu": [
   {
    "from": 2023,
-   "base": 380
+   "base": 450
   },
   {
    "from": 2021,
-   "base": 280
+   "base": 330
   },
   {
    "from": 2018,
-   "base": 170
+   "base": 200
   },
   {
    "from": 0,
-   "base": 90
+   "base": 100
   }
  ]
 }
