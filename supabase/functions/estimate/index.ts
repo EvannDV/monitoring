@@ -88,6 +88,31 @@ export function parseEstimate(text: string) {
   };
 }
 
+/** Traduit une erreur de l'API Gemini en message clair ; tryNext : un autre modèle peut réussir. */
+export function geminiError(status: number, body: string): { message: string; tryNext: boolean } {
+  let msg = "", quotaId = "", retry = "";
+  try {
+    const e = JSON.parse(body)?.error ?? {};
+    msg = String(e.message ?? "");
+    for (const d of e.details ?? []) {
+      if (String(d["@type"] ?? "").endsWith("RetryInfo")) retry = String(d.retryDelay ?? "");
+      for (const v of d.violations ?? []) quotaId ||= String(v.quotaId ?? v.quotaMetric ?? "");
+    }
+  } catch { /* corps non JSON */ }
+  if (status === 429) {
+    const seconds = parseInt(retry, 10);
+    if (/limit: ?0\b/.test(msg)) return { message: "Ce modèle Gemini n'inclut pas la recherche Google dans l'offre gratuite : active la facturation sur Google AI Studio, ou laisse le modèle par défaut (gemini-2.5-flash-lite).", tryNext: true };
+    if (/PerDay/i.test(quotaId)) return { message: "Quota gratuit de Gemini épuisé pour aujourd'hui : réessaie demain (ou active la facturation sur Google AI Studio).", tryNext: true };
+    return { message: `Trop de demandes à Gemini en même temps : réessaie dans ${Number.isFinite(seconds) ? seconds + " s" : "une minute"}.`, tryNext: true };
+  }
+  if (status === 404) return { message: "Modèle Gemini introuvable : vérifie le secret GEMINI_MODEL (ou supprime-le).", tryNext: true };
+  if (status === 400 && /api key/i.test(msg)) return { message: "Clé Gemini invalide : vérifie le secret GEMINI_API_KEY.", tryNext: false };
+  if (status === 403) return { message: "Clé Gemini refusée (API non activée ou clé restreinte) : vérifie-la dans Google AI Studio.", tryNext: false };
+  if (status === 400 && /search|tool|grounding/i.test(msg)) return { message: "Ce modèle ne permet pas la recherche Google.", tryNext: true };
+  if (status >= 500) return { message: "Gemini est indisponible pour le moment : réessaie dans quelques minutes.", tryNext: true };
+  return { message: `Gemini a répondu ${status}${msg ? " : " + msg.slice(0, 160) : ""}.`, tryNext: false };
+}
+
 // ------------------------------------------------------------------ HTTP
 
 const ORIGIN = () => Deno.env.get("ALLOWED_ORIGIN") ?? "";
@@ -129,21 +154,31 @@ async function handler(req: Request): Promise<Response> {
   }
   const spec: Spec = await begin.json();
 
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
+  // Modèles essayés dans l'ordre : par défaut Gemini 2.5 Flash-Lite, dont la recherche Google est incluse dans l'offre gratuite,
+  // pas sur les générations plus récentes (erreur 429 « limit: 0 » sans facturation).
+  const models = [...new Set([Deno.env.get("GEMINI_MODEL"), "gemini-2.5-flash-lite"].filter(Boolean) as string[])];
   const today = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
-  const g = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: buildPrompt(spec, today) }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { temperature: 0.2 },
-    }),
+  const request = JSON.stringify({
+    contents: [{ role: "user", parts: [{ text: buildPrompt(spec, today) }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.2 },
   });
-  if (!g.ok) {
-    const status = g.status;
-    await g.body?.cancel();
-    return json({ error: status === 429 ? "Quota Gemini atteint : réessaie plus tard." : `Gemini a répondu ${status}.` }, 502, origin);
+  let g: Response | null = null, model = "", failure = "";
+  for (const m of models) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+      method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, body: request,
+    });
+    if (r.ok) { g = r; model = m; break; }
+    const info = geminiError(r.status, await r.text().catch(() => ""));
+    failure ||= info.message;
+    if (!info.tryNext) break;   // clé invalide, requête refusée… : inutile d'essayer un autre modèle
+  }
+  if (!g) {
+    // L'essai raté ne compte pas dans le délai de 2 minutes.
+    await fetch(`${url}/rest/v1/ai_estimate_log?agent_id=eq.${body.agent_id}&at=gte.${encodeURIComponent(new Date(Date.now() - 120e3).toISOString())}`, {
+      method: "DELETE", headers: { "apikey": service, "Authorization": `Bearer ${service}` },
+    }).then((r) => r.body?.cancel()).catch(() => {});
+    return json({ error: failure || "Gemini n'a pas répondu." }, 502, origin);
   }
   const out = await g.json();
   const cand = out?.candidates?.[0];

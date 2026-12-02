@@ -95,7 +95,7 @@ supabase functions deploy admin-users
 
 ### 3. Prix du marché du jour (Gemini)
 1. Crée une clé sur [Google AI Studio](https://aistudio.google.com/apikey) (**Get API key**, gratuite, immédiate).
-2. Supabase → *Edge Functions → Secrets* : `GEMINI_API_KEY` = ta clé. Facultatif : `GEMINI_MODEL` pour choisir un autre modèle (par défaut `gemini-flash-latest`).
+2. Supabase → *Edge Functions → Secrets* : `GEMINI_API_KEY` = ta clé. Modèle utilisé : **Gemini 2.5 Flash-Lite** (recherche Google incluse dans l'offre gratuite). Facultatif : `GEMINI_MODEL` pour en forcer un autre.
 3. Déploie la fonction (ou colle `supabase/functions/estimate/index.ts` dans *Deploy a new function* → nom `estimate`) :
 
 ```bash
